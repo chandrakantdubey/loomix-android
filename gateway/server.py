@@ -1,10 +1,12 @@
 """USB development gateway. Only the host process holds the provider key."""
 
 import argparse
+import getpass
 import http.client
 import json
 import os
 import secrets
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -151,12 +153,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--persona", type=Path, required=True)
     args = parser.parse_args()
-    key = os.environ.get("SARVAM_API_KEY", "").strip()
-    if not key:
-        parser.error("Set SARVAM_API_KEY in the gateway environment.")
     persona = args.persona.read_text(encoding="utf-8").strip()
     if not persona or len(persona) > 4000:
         parser.error("Use a persona file with 1 to 4000 characters.")
+    key = os.environ.get("SARVAM_API_KEY", "").strip()
+    if not key and sys.stdin.isatty():
+        key = getpass.getpass("Sarvam API key: ").strip()
+    if not key:
+        parser.error("Enter your key in a terminal or set SARVAM_API_KEY on the host.")
     with ThreadingHTTPServer(("127.0.0.1", 8787), Handler) as server:
         server.gateway = Gateway(key, persona)
         print(f"Phone code (one hour, 60 requests): {server.gateway.code}", flush=True)

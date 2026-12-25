@@ -34,16 +34,11 @@ adb shell am start -n app.loomix.debug/app.loomix.MainActivity
 The debug app connects to a Python gateway on your computer through USB. The gateway uses the [Sarvam chat API](https://docs.sarvam.ai/api/token-factory/chat-completions). Live requests can incur [usage charges](https://www.sarvam.ai/api-pricing).
 
 1. Create a UTF-8 text file outside the checkout for the companion's behavior (1–4,000 characters). Describe how it should respond to the nickname in the `name` field, explain a disagreement, suggest an alternative and reconsider when given new facts. Sarvam receives this text with every request. Keep personal information and credentials out of it.
-2. In Bash, replace the path below with that file's location. Enter your Sarvam key at the hidden prompt. The subshell limits the key to this run.
+2. Replace the path below with that file's location. Start the gateway on your computer and paste the Sarvam key at the hidden terminal prompt. The gateway keeps it in memory until you stop the process. If `SARVAM_API_KEY` is already set in the gateway environment, it skips the prompt.
 
 ```bash
-adb reverse tcp:8787 tcp:8787
-(
-  read -rsp 'Sarvam API key: ' SARVAM_API_KEY
-  echo
-  export SARVAM_API_KEY
-  python3 gateway/server.py --persona /path/to/companion.txt
-)
+adb -d reverse tcp:8787 tcp:8787
+python3 gateway/server.py --persona /path/to/companion.txt
 ```
 
 3. Tap **Set up**, enter the 10-digit phone code printed by the gateway and tap **Enable cloud**. Only **Send** starts a request. The code expires after one hour. Each gateway run allows up to 60 provider requests.
