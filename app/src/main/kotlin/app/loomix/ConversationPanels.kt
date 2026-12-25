@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 
-internal enum class PanelType { Name, Cloud, Plan, Compare, Voice, Settings, Topics }
+internal enum class PanelType { Name, Cloud, Plan, Compare, Voice, Settings, Topics, Reply }
 
 @Composable
 internal fun ConversationPanel(
@@ -12,6 +12,7 @@ internal fun ConversationPanel(
     startVoice: () -> Unit, close: () -> Unit,
 ) {
     when (panel) {
+        PanelType.Reply -> ReplyPanel(state, conversation, close)
         PanelType.Topics -> TopicsPanel(state, conversation, close)
         PanelType.Settings -> PreferencesPanel(conversation, state.preferences, close)
         PanelType.Voice -> Panel("Talk with your companion", close) {

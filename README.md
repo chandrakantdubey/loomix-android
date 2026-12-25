@@ -16,6 +16,8 @@ The character tilts its head while waiting for a reply. Text replies have a shor
 
 Use **Make a plan** or **Compare options** to add details to your draft. The panels work with cloud replies off. After a reply, tap **Minimize** to keep the latest answer in view and bring the panels back. Tap **Conversation** to read the full exchange.
 
+A numbered or bulleted list with 2–12 short items can open as **Review plan**. Check off steps, edit wording or undo the last change. Highlight a sentence and add it to your draft for a follow-up. These edits remain temporary until you add them to the draft. Opening a reply panel ends active voice. Links in model output are unverified and open in the browser only when you choose.
+
 Open **Topics & memory** to create a topic, switch back, save or correct one note per topic, or forget it. Choose seven-day expiry or keep it until deletion. This build stores your companion’s name, topic titles, current topic and approved notes in an encrypted profile in Room. Android Keystore holds its key. Drafts and transcripts stay in memory for this session. Switching topics parks the draft and conversation and ends voice. Deleting a topic drops that topic’s draft and conversation.
 
 Local models use the active note. Cloud providers receive it only after you select **Include saved note with cloud requests**. Review **Next request** before sending. Turning off sharing, saving a correction or forgetting a note excludes earlier turns from subsequent requests. Use **Clear conversation and draft** to remove visible history as well. Cloud access starts disabled on every cold launch.
@@ -54,7 +56,7 @@ On a Moto G85 5G with Android 16, a single short arithmetic test per model produ
 
 ## Enable cloud replies
 
-Both options use the [Sarvam chat API](https://docs.sarvam.ai/api/token-factory/chat-completions). Live requests can incur [usage charges](https://www.sarvam.ai/api-pricing).
+Both options use `sarvam-105b-conversations` through the [Sarvam chat API](https://docs.sarvam.ai/api/token-factory/chat-completions). Live requests can incur [usage charges](https://www.sarvam.ai/api-pricing).
 
 ### Personal phone
 

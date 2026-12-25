@@ -126,7 +126,10 @@ fun ConversationScreen(conversation: Conversation) {
                                 Box(Modifier.weight(1f, fill = false)) {
                                     if (state.turns.isNotEmpty()) {
                                         Transcript(state, expanded, { expanded = !expanded },
-                                            { open(PanelType.Name) })
+                                            { open(PanelType.Name) }, {
+                                                if (voice.active) conversation.voice.end()
+                                                open(PanelType.Reply)
+                                            })
                                     }
                                 }
                                 AnimatedVisibility(!showThread && !compact && !state.pending && !voice.active) {
@@ -213,6 +216,7 @@ private fun Starters(open: (PanelType) -> Unit) {
 @Composable
 private fun Transcript(
     state: ConversationState, expanded: Boolean, toggle: () -> Unit, rename: () -> Unit,
+    work: () -> Unit,
 ) {
     val list = rememberLazyListState()
     val name = state.name.ifBlank { "Companion" }
@@ -239,6 +243,14 @@ private fun Transcript(
                             .background(Color(0xFF203C42), RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
                             .padding(horizontal = 14.dp, vertical = 10.dp), size = if (state.preferences.largerText) 21 else 16)
                         Label(turn.reply, Modifier.live(), size = if (state.preferences.largerText) 22 else 17)
+                        if (turn === state.turns.last()) {
+                            val tools = remember(turn) { proposals(turn.reply) }
+                            Action(when {
+                                tools.any { it is Proposal.Plan } -> "Review plan"
+                                tools.any { it is Proposal.Source } -> "Review links"
+                                else -> "Highlight text"
+                            }, enabled = !state.pending, onClick = work)
+                        }
                     }
                 }
             }

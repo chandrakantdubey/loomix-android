@@ -47,7 +47,7 @@ def messages(body, persona):
 
 def complete(key, conversation):
     payload = {
-        "model": "sarvam-105b",
+        "model": "sarvam-105b-conversations",
         "messages": conversation,
         "max_tokens": 512,
         "reasoning_effort": None,

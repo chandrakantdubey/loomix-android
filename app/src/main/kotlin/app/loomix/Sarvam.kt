@@ -32,7 +32,7 @@ class Sarvam(private val key: String, private val persona: String) : Generator {
         }
         add("user", question)
         val response = post("v2/chat/completions", JSONObject()
-            .put("model", "sarvam-105b").put("messages", messages)
+            .put("model", "sarvam-105b-conversations").put("messages", messages)
             .put("max_tokens", 512).put("reasoning_effort", JSONObject.NULL)
             .put("stream", false).jsonBody())
         val answer = response.optJSONArray("choices")?.optJSONObject(0)

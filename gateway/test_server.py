@@ -49,7 +49,7 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(("POST", "/v2/chat/completions"), (method, path))
         self.assertEqual("test-key", headers["api-subscription-key"])
         request = json.loads(payload)
-        self.assertEqual("sarvam-105b", request["model"])
+        self.assertEqual("sarvam-105b-conversations", request["model"])
         self.assertFalse(request["stream"])
         turns = request["messages"]
         self.assertEqual(["system", "user", "assistant", "user"], [t["role"] for t in turns])
