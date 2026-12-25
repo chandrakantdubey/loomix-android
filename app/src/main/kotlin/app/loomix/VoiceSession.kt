@@ -19,7 +19,11 @@ enum class VoicePhase(val caption: String) {
     Speaking("Speaking"), Muted("Microphone muted"),
 }
 
-data class VoiceState(val phase: VoicePhase = VoicePhase.Off, val amplitude: Float = 0f) {
+data class VoiceState(
+    val phase: VoicePhase = VoicePhase.Off,
+    val amplitude: Float = 0f,
+    val caption: String = "",
+) {
     val active get() = phase != VoicePhase.Off
 }
 
@@ -29,6 +33,7 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
     private var capture: Job? = null
     private var turn: Job? = null
     private var speaker: AudioTrack? = null
+    private var session = 0L
     private var generation = 0L
     private var muted = false
     private val detector = TurnDetector()
@@ -62,6 +67,7 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
     }
 
     fun end(error: String? = null) {
+        session++
         interrupt()
         capture?.cancel()
         capture = null
@@ -74,20 +80,24 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
     fun start(context: Context, speech: Speech) {
         if (state.value.active || chat.state.value.pending) return
         val manager = context.applicationContext.getSystemService(AudioManager::class.java)
+        val activeSession = ++session
+        fun stopCurrent(reason: String) {
+            if (session == activeSession) end(reason)
+        }
         phase(VoicePhase.Starting)
         capture = scope.launch {
             val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(attributes)
-                .setOnAudioFocusChangeListener { if (it < 0) end("Audio focus changed. Tap Talk to resume.") }
+                .setOnAudioFocusChangeListener { if (it < 0) stopCurrent("Audio focus changed. Tap Talk to resume.") }
                 .build()
             val routes = object : AudioDeviceCallback() {
                 private var initial = true
                 override fun onAudioDevicesAdded(devices: Array<out AudioDeviceInfo>) {
-                    if (!initial) end("Audio route changed. Tap Talk to resume.")
+                    if (!initial) stopCurrent("Audio route changed. Tap Talk to resume.")
                     initial = false
                 }
                 override fun onAudioDevicesRemoved(devices: Array<out AudioDeviceInfo>) {
-                    end("Audio route changed. Tap Talk to resume.")
+                    stopCurrent("Audio route changed. Tap Talk to resume.")
                 }
             }
             try {
@@ -97,7 +107,7 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                end("Voice stopped. Check your microphone and audio route.")
+                stopCurrent("Voice stopped. Check your microphone and audio route.")
             } finally {
                 manager.unregisterAudioDeviceCallback(routes)
                 manager.abandonAudioFocusRequest(focus)
@@ -155,7 +165,11 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
         }
     }
 
-    private fun process(clip: ShortArray, speech: Speech) {
+    internal fun process(
+        clip: ShortArray,
+        speech: Speech,
+        output: suspend (ByteArray, String) -> Unit = ::play,
+    ) {
         val id = ++generation
         turn = scope.launch {
             try {
@@ -163,21 +177,25 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                 val text = speech.transcribe(clip)
                 ensureActive()
                 if (text.isBlank() || id != generation) return@launch
-                phase(VoicePhase.Thinking)
+                status.value = VoiceState(VoicePhase.Thinking, caption = text)
                 val reply = chat.voiceReply(text)
                 ensureActive()
                 val prefs = chat.state.value.preferences
                 for (part in speechSegments(reply)) {
-                    phase(VoicePhase.Preparing)
+                    status.value = VoiceState(VoicePhase.Preparing, caption = part)
                     val lang = when {
                         prefs.language != "auto" -> prefs.language
                         part.any { it in '\u0900'..'\u097F' } -> "hi-IN"
                         else -> "en-IN"
                     }
                     val bytes = speech.synthesize(part, lang, prefs.speed / 100.0)
-                    ensureActive()
-                    if (id != generation) return@launch
-                    play(bytes)
+                    try {
+                        ensureActive()
+                        if (id != generation) return@launch
+                        output(bytes, part)
+                    } finally {
+                        bytes.fill(0)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -190,7 +208,7 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
         }
     }
 
-    private suspend fun play(bytes: ByteArray) {
+    private suspend fun play(bytes: ByteArray, part: String) {
         val pcm = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val track = AudioTrack.Builder().setAudioAttributes(attributes)
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -214,7 +232,7 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                     if (position + FRAME <= pcm.limit()) {
                         pcm.position(position)
                         pcm.get(window)
-                        status.value = VoiceState(VoicePhase.Speaking, (level(window) / 5500f).coerceAtMost(1f))
+                        status.value = VoiceState(VoicePhase.Speaking, (level(window) / 5500f).coerceAtMost(1f), part)
                     }
                     delay(16)
                 }
@@ -222,7 +240,6 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
         } finally {
             if (speaker === track) speaker = null
             track.release()
-            bytes.fill(0)
         }
     }
 }

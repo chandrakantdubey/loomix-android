@@ -54,6 +54,7 @@ fun ConversationScreen(conversation: Conversation) {
     }
     val showThread = state.turns.isNotEmpty() && expanded
     fun open(value: PanelType?) {
+        if (value != null && voice.active) conversation.voice.end()
         focus.clearFocus()
         panel = value
     }
@@ -126,16 +127,17 @@ fun ConversationScreen(conversation: Conversation) {
                                 Box(Modifier.weight(1f, fill = false)) {
                                     if (state.turns.isNotEmpty()) {
                                         Transcript(state, expanded, { expanded = !expanded },
-                                            { open(PanelType.Name) }, {
-                                                if (voice.active) conversation.voice.end()
-                                                open(PanelType.Reply)
-                                            })
+                                            { open(PanelType.Name) }, { open(PanelType.Reply) })
                                     }
                                 }
                                 AnimatedVisibility(!showThread && !compact && !state.pending && !voice.active) {
                                     Starters(::open)
                                 }
                                 state.error?.let { Label(it, Modifier.live().padding(8.dp), Apricot) }
+                                if (voice.caption.isNotBlank()) {
+                                    Label(voice.caption, Modifier.fillMaxWidth().padding(vertical = 8.dp).live(),
+                                        color = Bright, size = if (state.preferences.largerText) 21 else 17, lines = 3)
+                                }
                                 if (state.direct) {
                                     Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {

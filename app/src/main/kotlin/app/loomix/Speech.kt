@@ -16,7 +16,7 @@ interface Speech {
 internal fun speechSegments(reply: String) = sequence {
     var remaining = reply.trim()
     while (remaining.isNotEmpty()) {
-        val limit = minOf(remaining.length, 400)
+        val limit = minOf(remaining.length, 150)
         val cut = if (limit == remaining.length) limit else {
             val end = remaining.take(limit)
             val pause = end.indexOfAny(charArrayOf('.', '?', '!', '।', '\n'), 50)
