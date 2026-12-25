@@ -1,0 +1,39 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+}
+
+android {
+    namespace = "app.loomix"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "app.loomix"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1"
+    }
+
+    buildTypes {
+        debug { applicationIdSuffix = ".debug" }
+    }
+    buildFeatures { compose = true }
+    composeOptions { kotlinCompilerExtensionVersion = libs.versions.composeCompiler.get() }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    implementation(libs.activity)
+    implementation(libs.foundation)
+    implementation(libs.lifecycle.compose)
+    implementation(libs.viewmodel)
+    implementation(libs.coroutines)
+    implementation(libs.okhttp)
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
+}

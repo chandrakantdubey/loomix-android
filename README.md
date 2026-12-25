@@ -1,25 +1,59 @@
 # Loomix
 
-A voice-first Android companion you name yourself.
+Loomix is an Android companion you name yourself. This development build supports text conversations through Sarvam 105B.
 
 > “Forget the client. Keep the speaking practice.”
 
 That sentence captures the problem behind Loomix. You might want to remember how to open a presentation, leave a particular meeting behind, and change the subject halfway through a conversation.
 
-Loomix is a general-purpose companion for planning, learning and working through ideas. The character has a name you choose. It should be able to disagree, explain why and reconsider when you add information.
+## What works in this build
 
-## Project status
+You can name the character, change its name and draft a message with cloud access off. Enabling cloud replies lets you send a message and stop waiting for a response. An interrupted or failed turn leaves the draft available for editing.
 
-This is the initial public project description for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon). The Android app is in design. This revision has no runnable build, download, verified API integration or performance results.
+The name and conversation live in memory for the current session. Voice, saved memories, selective forgetting and on-device generation are outside this build. A live provider reply on a phone still needs verification.
 
-## Intended experience
+## Build and test
 
-- Speak naturally, interrupt an explanation, or switch to text.
-- Bring up an editable plan, a reference or a visual explanation while talking.
-- Return to a goal with a short, inspectable memory of the previous session.
-- Choose which information can leave the phone.
+Use JDK 17, Android SDK Platform 35, Build Tools 34.0.0, platform tools and Python 3.10 or newer. Set `ANDROID_HOME` to the SDK directory and put `adb` on your path. Run these commands from the repository root. The first Gradle run downloads dependencies. Tests use synthetic inputs and need no credentials.
 
-The target platform is native Android with Kotlin and Jetpack Compose, starting with CPU inference on an 8 GB phone. Sarvam speech recognition, reasoning and speech synthesis are candidates for optional cloud assistance. Actual coverage will be documented with tested builds.
+```sh
+python3 -m unittest discover -s gateway -v
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+Connect a phone running Android 8.0 or newer over USB. Enable USB debugging and approve the computer on the phone. Check that one device is listed as `device`.
+
+```sh
+adb devices
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n app.loomix.debug/app.loomix.MainActivity
+```
+
+## Enable live replies
+
+The debug app connects to a Python gateway on your computer through USB. The gateway uses the [Sarvam chat API](https://docs.sarvam.ai/api/token-factory/chat-completions). Live requests can incur [usage charges](https://www.sarvam.ai/api-pricing).
+
+1. Create a UTF-8 text file outside the checkout for the companion's behavior (1–4,000 characters). Describe how it should respond to the nickname in the `name` field, explain a disagreement, suggest an alternative and reconsider when given new facts. Sarvam receives this text with every request. Keep personal information and credentials out of it.
+2. In Bash, replace the path below with that file's location. Enter your Sarvam key at the hidden prompt. The subshell limits the key to this run.
+
+```bash
+adb reverse tcp:8787 tcp:8787
+(
+  read -rsp 'Sarvam API key: ' SARVAM_API_KEY
+  echo
+  export SARVAM_API_KEY
+  python3 gateway/server.py --persona /path/to/companion.txt
+)
+```
+
+3. Tap **Set up**, enter the 10-digit phone code printed by the gateway and tap **Enable cloud**. Only **Send** starts a request. The code expires after one hour. Each gateway run allows up to 60 provider requests.
+4. Try a fictional example such as “I have three minutes for a talk. Can I cover 25 slides?” Follow up with a new constraint and check whether the answer changes.
+
+Each send includes the nickname, current message and up to three preceding exchanges. **Stop** cancels the phone request and discards late replies. An upstream request may still finish and be billed. To disable sending, tap **Sarvam 105B · Cloud** and choose **Turn off cloud**.
+
+The gateway listens on `127.0.0.1:8787` for local development. Only the debug manifest permits network access. Stop the gateway with Ctrl+C and run `adb reverse --remove tcp:8787` when finished.
+
+If the gateway is unreachable, check the USB connection and repeat the reverse command after reconnecting. For an expired code, restart the gateway and enter the new code. If Sarvam denies access, check the key and account permissions on the computer.
 
 ## Feedback
 
