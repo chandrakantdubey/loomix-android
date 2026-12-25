@@ -36,3 +36,4 @@ Launch.html
 .secrets/
 __pycache__/
 *.pyc
+.cxx/

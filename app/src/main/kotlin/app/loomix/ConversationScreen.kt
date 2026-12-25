@@ -58,7 +58,7 @@ fun ConversationScreen(conversation: Conversation) {
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Header(state.assisted) { open(if (panel == PanelType.Cloud) null else PanelType.Cloud) }
+            Header(state.assisted, state.local) { open(if (panel == PanelType.Cloud) null else PanelType.Cloud) }
             BoxWithConstraints(Modifier.weight(1f).padding(bottom = 14.dp)) {
                 val compact = maxHeight < 480.dp
                 val panelHeight = maxHeight * .79f
@@ -142,7 +142,7 @@ fun ConversationScreen(conversation: Conversation) {
 }
 
 @Composable
-private fun Header(assisted: Boolean, cloud: () -> Unit) {
+private fun Header(assisted: Boolean, model: ModelPack?, cloud: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(30.dp)) {
@@ -155,7 +155,7 @@ private fun Header(assisted: Boolean, cloud: () -> Unit) {
             }
         }
         Label("Loomix", Modifier.weight(1f).padding(start = 10.dp), size = 23, bold = true)
-        Action(if (assisted) "Cloud · Sarvam 105B" else "Cloud off",
+        Action(if (assisted) "Cloud · Sarvam 105B" else model?.let { "Local · ${it.label}" } ?: "Cloud off",
             icon = if (assisted) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.Lock,
             tint = if (assisted) Mint else Soft, onClick = cloud)
     }
@@ -232,7 +232,7 @@ private fun Composer(
     Field(state.draft, conversation::edit, "Write a message", readOnly = state.pending) {
         when {
             state.pending -> Action("Stop", onClick = conversation::stop)
-            !state.assisted -> Action("Set up", primary = true, onClick = setup)
+            !state.assisted && state.local == null -> Action("Set up", primary = true, onClick = setup)
             else -> {
                 val enabled = state.draft.isNotBlank()
                 Box(Modifier.size(48.dp).clip(CircleShape).background(if (enabled) Mint else Line)
@@ -244,7 +244,7 @@ private fun Composer(
             }
         }
     }
-    if (!state.assisted) {
+    if (!state.assisted && state.local == null) {
         Label("Drafts stay on this phone until you send.", Modifier.padding(top = 9.dp),
             Soft, size = 13, center = true)
     }

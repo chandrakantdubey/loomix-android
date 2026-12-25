@@ -26,7 +26,24 @@ internal fun ConversationPanel(
                 close()
             }
         }
-        PanelType.Cloud -> Panel("Cloud replies", close) {
+        PanelType.Cloud -> Panel("Reply settings", close) {
+            Label("On this phone")
+            val packs = ModelPack.entries.filter { pack ->
+                conversation.access?.let { pack.file(it.directory).length() == pack.bytes } == true
+            }
+            if (packs.isEmpty()) Label("Install a Qwen pack over USB for offline replies.", color = Soft)
+            packs.forEach { pack ->
+                Action(pack.label, Modifier.fillMaxWidth(), primary = state.local == pack) {
+                    conversation.local(pack)
+                    close()
+                }
+            }
+            if (state.local != null) Action("Stop local replies") {
+                conversation.disable()
+                close()
+            }
+            Label("Switching providers starts fresh context. Local replies stay on this phone.", color = Soft)
+            Label("Cloud replies")
             var code by remember { mutableStateOf("") }
             Label("When you send, Sarvam 105B receives the companion’s name, your message " +
                 "and up to three previous exchanges.", color = Soft)

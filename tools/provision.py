@@ -15,6 +15,7 @@ def install(filename, data):
         ADB + ["shell", "-T"] + AS_APP + ["tee", "files/" + filename],
         input=data, stdout=subprocess.DEVNULL, check=True,
     )
+    subprocess.run(ADB + ["shell"] + AS_APP + ["chmod", "600", "files/" + filename], check=True)
 
 
 def main():

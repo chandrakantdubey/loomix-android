@@ -1,6 +1,6 @@
 # Loomix
 
-Loomix is an Android companion you name yourself. This development build supports text conversations through Sarvam 105B.
+Loomix is an Android companion you name yourself. This development build supports on-device text conversations with Qwen and cloud text and voice through Sarvam.
 
 > “Forget the client. Keep the speaking practice.”
 
@@ -18,14 +18,14 @@ The name and conversation live in memory for the current session. A synthetic qu
 
 ## Build and test
 
-Use JDK 17, Android SDK Platform 35, Build Tools 34.0.0, platform tools and Python 3.10 or newer. Set `ANDROID_HOME` to the SDK directory and put `adb` on your path. Run these commands from the repository root. The first Gradle run downloads dependencies. Tests use synthetic inputs and need no credentials.
+Use JDK 17, Android SDK Platform 35, Build Tools 34.0.0, platform tools, NDK 26.1.10909125, CMake 3.22.1 and Python 3.10 or newer. Set `ANDROID_HOME` to the SDK directory and put `adb` on your path. Run these commands from the repository root. The first Gradle run downloads dependencies including the checksum-pinned llama.cpp b6100 source. Tests use synthetic inputs and need no credentials.
 
 ```sh
 python3 -m unittest discover -s gateway -v
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-Connect a phone running Android 8.0 or newer over USB. Enable USB debugging and approve the computer on the phone. Check that one device is listed as `device`.
+Connect an ARM64 phone running Android 8.0 or newer over USB. Enable USB debugging and approve the computer on the phone. Check that one device is listed as `device`.
 
 ```sh
 adb devices
@@ -33,7 +33,18 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n app.loomix.debug/app.loomix.MainActivity
 ```
 
-## Enable live replies
+## On-device replies
+
+After installing the debug app, install either or both [Qwen 0.5B](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) and [Qwen 1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) Instruct packs. These Apache 2.0 models use Q4_K_M quantization. Allow about 492 MB and 1.12 GB respectively on both the computer and the phone. Weights are separate from the APK.
+
+```sh
+python3 tools/install_model.py small
+python3 tools/install_model.py large
+```
+
+The installer verifies each file on both devices. You can pass `--file /path/to/model.gguf` to reuse the same download. Open **Cloud off**, choose a local model and send a message. Generation runs on the phone CPU with no network fallback. Switching providers excludes earlier turns from future requests. Local context fits 2,048 tokens, reserving 192 tokens for the reply. If the input is too long, Loomix tries once without previous turns. Small models can repeat themselves or give inaccurate answers. Voice requires the direct cloud connection.
+
+## Enable cloud replies
 
 Both options use the [Sarvam chat API](https://docs.sarvam.ai/api/token-factory/chat-completions). Live requests can incur [usage charges](https://www.sarvam.ai/api-pricing).
 

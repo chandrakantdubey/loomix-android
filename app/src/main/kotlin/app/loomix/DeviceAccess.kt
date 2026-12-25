@@ -13,7 +13,7 @@ import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
 
 class DeviceAccess(context: Context) {
-    private val directory = context.filesDir
+    internal val directory = context.filesDir
     private val debug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     private val token = File(directory, "sarvam.bin")
     private val alias = "loomix.sarvam"

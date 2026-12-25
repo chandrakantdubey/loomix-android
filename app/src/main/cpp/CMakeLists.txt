@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.22)
+project(loomix LANGUAGES C CXX)
+include(FetchContent)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_CXX_STANDARD 17)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "")
+set(GGML_NATIVE OFF CACHE BOOL "")
+set(GGML_OPENMP OFF CACHE BOOL "")
+set(GGML_LLAMAFILE OFF CACHE BOOL "")
+set(GGML_CPU_ARM_ARCH "" CACHE STRING "Use the Android NDK ABI baseline" FORCE)
+set_property(GLOBAL PROPERTY JOB_POOLS compile_pool=2)
+set(CMAKE_JOB_POOL_COMPILE compile_pool)
+add_compile_options(-O2)
+FetchContent_Declare(llama
+    URL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/refs/tags/b6100
+    URL_HASH SHA256=aeb82382cf3e885c0b0165a64cff10c423abc118a7e7224981f9340ff509c6a8
+    TLS_VERIFY ON)
+FetchContent_MakeAvailable(llama)
+add_library(loomix SHARED inference.cpp)
+target_link_libraries(loomix PRIVATE llama)
+target_link_options(loomix PRIVATE "-Wl,-z,max-page-size=16384")

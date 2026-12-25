@@ -19,9 +19,13 @@ data class ConversationState(
     val draft: String = "",
     val assisted: Boolean = false,
     val direct: Boolean = false,
+    val local: ModelPack? = null,
+    val contextStart: Int = 0,
     val pending: Boolean = false,
     val error: String? = null,
-)
+) {
+    fun history() = turns.drop(contextStart).takeLast(3)
+}
 
 fun interface Generator {
     suspend fun reply(name: String, history: List<Turn>, question: String): String
@@ -49,7 +53,7 @@ class Conversation(
     internal suspend fun voiceReply(question: String): String {
         val provider = generator ?: throw ReplyFailure("Choose a reply provider.")
         val old = current.value
-        val reply = provider.reply(old.name, old.turns.takeLast(3), question.take(1200))
+        val reply = provider.reply(old.name, old.history(), question.take(1200))
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         current.value = current.value.copy(turns = old.turns + Turn(question.take(1200), reply), error = null)
         return reply
@@ -68,7 +72,7 @@ class Conversation(
 
     fun enable(code: String) {
         if (!code.matches(Regex("[0-9]{10}"))) return
-        stop()
+        disable()
         generator = connect(code)
         current.value = current.value.copy(assisted = true, direct = false, error = null)
     }
@@ -87,10 +91,22 @@ class Conversation(
         }
     }
 
+    fun local(pack: ModelPack) {
+        val device = access ?: return
+        useLocal(pack, LocalModel(pack, device))
+    }
+
+    internal fun useLocal(pack: ModelPack, provider: Generator) {
+        disable()
+        generator = provider
+        current.value = current.value.copy(local = pack)
+    }
+
     fun disable() {
         stop()
         generator = null
-        current.value = current.value.copy(assisted = false, direct = false, error = null)
+        current.value = current.value.copy(assisted = false, direct = false, local = null,
+            contextStart = current.value.turns.size, error = null)
     }
 
     fun stop() {
@@ -113,7 +129,7 @@ class Conversation(
         current.value = old.copy(pending = true, error = null)
         request = scope.launch {
             try {
-                val reply = provider.reply(old.name, old.turns.takeLast(3), question)
+                val reply = provider.reply(old.name, old.history(), question)
                 ensureActive()
                 current.value = current.value.copy(
                     turns = old.turns + Turn(question, reply),
