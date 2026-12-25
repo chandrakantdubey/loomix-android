@@ -14,7 +14,7 @@ The character tilts its head while waiting for a reply. Its greeting and text re
 
 Use **Make a plan** or **Compare options** to add details to your draft. The panels work with cloud replies off. After a reply, tap **Minimize** to keep the latest answer in view and bring the panels back. Tap **Conversation** to read the full exchange.
 
-The name and conversation live in memory for the current session. Voice, saved memories, selective forgetting and on-device generation are outside this build. A live provider reply on a phone still needs verification.
+The name and conversation live in memory for the current session. A synthetic question on a Moto G85 5G running Android 16 received a direct Sarvam 105B text reply.
 
 ## Build and test
 
@@ -35,7 +35,21 @@ adb shell am start -n app.loomix.debug/app.loomix.MainActivity
 
 ## Enable live replies
 
-The debug app connects to a Python gateway on your computer through USB. The gateway uses the [Sarvam chat API](https://docs.sarvam.ai/api/token-factory/chat-completions). Live requests can incur [usage charges](https://www.sarvam.ai/api-pricing).
+Both options use the [Sarvam chat API](https://docs.sarvam.ai/api/token-factory/chat-completions). Live requests can incur [usage charges](https://www.sarvam.ai/api-pricing).
+
+### Personal phone
+
+Launch the installed debug app once. On your computer create an environment file outside the checkout containing the single setting `SARVAM_API_KEY` and a separate UTF-8 text file describing the companion's behavior. With OpenSSL installed and one USB phone authorized, run the following with your file paths.
+
+```sh
+python3 tools/provision.py --env /path/to/.env --persona /path/to/companion.txt
+```
+
+Tap **Cloud off → Connect directly**. The app can now reach Sarvam over HTTPS without USB. Provisioning encrypts the key with the phone's public key before transfer. The private key stays in Android Keystore. The companion instructions are copied to app-private storage and sent with each request. Use only a personal key on a trusted debug device. A debugger can access the decrypted key while the app uses it. Choose **Remove key from phone** in the cloud panel to remove the installed credential.
+
+### USB gateway
+
+For a key that stays on your computer, use the Python gateway.
 
 1. Create a UTF-8 text file outside the checkout for the companion's behavior (1–4,000 characters). Describe how it should respond to the nickname in the `name` field, explain a disagreement, suggest an alternative and reconsider when given new facts. Sarvam receives this text with every request. Keep personal information and credentials out of it.
 2. Replace the path below with that file's location. Start the gateway on your computer and paste the Sarvam key at the hidden terminal prompt. The gateway keeps it in memory until you stop the process. If `SARVAM_API_KEY` is already set in the gateway environment, it skips the prompt.

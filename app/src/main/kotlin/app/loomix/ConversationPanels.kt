@@ -23,14 +23,26 @@ internal fun ConversationPanel(
         PanelType.Cloud -> Panel("Cloud replies", close) {
             var code by remember { mutableStateOf("") }
             Label("When you send, Sarvam 105B receives the companion’s name, your message " +
-                "and up to three previous exchanges through your computer.", color = Soft)
+                "and up to three previous exchanges.", color = Soft)
             if (state.assisted) {
                 Action("Turn off cloud", Modifier.fillMaxWidth()) {
                     conversation.disable()
                     close()
                 }
             }
-            Label("Enter the Sarvam key on your computer. Use the 10-digit phone code here.")
+            if (conversation.access?.available() == true) {
+                if (!state.direct) Action("Connect directly", Modifier.fillMaxWidth(), primary = true) {
+                    conversation.direct()
+                    close()
+                }
+                Label("Your phone can contact Sarvam directly using its encrypted key.", color = Soft)
+                Action("Remove key from phone") {
+                    conversation.disable()
+                    conversation.access.remove()
+                    close()
+                }
+            }
+            Label("To use the USB gateway, enter the code from your computer.")
             Field(code, { if (it.length <= 10 && it.all { c -> c in '0'..'9' }) code = it },
                 "Phone code", maxLines = 1, secret = true)
             Action(if (state.assisted) "Update code" else "Enable cloud", Modifier.fillMaxWidth(),

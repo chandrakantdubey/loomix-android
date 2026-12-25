@@ -3,6 +3,8 @@ package app.loomix
 import java.io.IOException
 import java.io.InterruptedIOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +18,7 @@ data class ConversationState(
     val turns: List<Turn> = emptyList(),
     val draft: String = "",
     val assisted: Boolean = false,
+    val direct: Boolean = false,
     val pending: Boolean = false,
     val error: String? = null,
 )
@@ -29,11 +32,13 @@ class ReplyFailure(val detail: String) : IOException(detail)
 // UI actions and reply delivery run on the same dispatcher.
 class Conversation(
     private val scope: CoroutineScope,
+    val access: DeviceAccess? = null,
     private val connect: (String) -> Generator,
 ) {
     private val current = MutableStateFlow(ConversationState())
     val state = current.asStateFlow()
-    private var generator: Generator? = null
+    internal var generator: Generator? = null
+        private set
     private var request: Job? = null
 
     fun rename(name: String) {
@@ -51,13 +56,27 @@ class Conversation(
         if (!code.matches(Regex("[0-9]{10}"))) return
         stop()
         generator = connect(code)
-        current.value = current.value.copy(assisted = true, error = null)
+        current.value = current.value.copy(assisted = true, direct = false, error = null)
+    }
+
+    fun direct() {
+        val device = access ?: return
+        disable()
+        request = scope.launch {
+            val provider = withContext(Dispatchers.IO) { runCatching { device.open() }.getOrNull() }
+            if (provider == null) {
+                current.value = current.value.copy(error = "Provision the phone key again.")
+                return@launch
+            }
+            generator = provider
+            current.value = current.value.copy(assisted = true, direct = true)
+        }
     }
 
     fun disable() {
         stop()
         generator = null
-        current.value = current.value.copy(assisted = false, error = null)
+        current.value = current.value.copy(assisted = false, direct = false, error = null)
     }
 
     fun stop() {
@@ -86,7 +105,8 @@ class Conversation(
                 val message = when (failure) {
                     is ReplyFailure -> failure.detail
                     is InterruptedIOException -> "The reply timed out. Try again."
-                    else -> "Can’t reach the gateway. Check the USB connection."
+                    else -> if (old.direct) "Can’t reach Sarvam. Check your connection."
+                        else "Can’t reach the gateway. Check the USB connection."
                 }
                 current.value = current.value.copy(pending = false, error = message)
             }

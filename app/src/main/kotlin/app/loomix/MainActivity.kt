@@ -6,11 +6,18 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
-class CompanionModel : ViewModel() {
-    val conversation = Conversation(viewModelScope, ::Gateway)
+class CompanionModel(app: Application) : AndroidViewModel(app) {
+    private val access = DeviceAccess(app)
+    val conversation = Conversation(viewModelScope, access, ::Gateway)
+    init {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { access.prepare() } }
+    }
 }
 
 class MainActivity : ComponentActivity() {
