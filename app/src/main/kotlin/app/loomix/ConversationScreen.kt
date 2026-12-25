@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.*
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -45,56 +47,63 @@ fun ConversationScreen(conversation: Conversation) {
     val list = rememberLazyListState()
 
     Column(
-        Modifier.fillMaxSize().background(Paper).safeDrawingPadding().imePadding()
-            .widthIn(max = 640.dp).padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().background(Brush.verticalGradient(
+            listOf(Color(0xFFE4F3EC), Color(0xFFF2F8F1), Paper),
+        )).safeDrawingPadding().imePadding().padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label("Loomix", Modifier.weight(1f), size = 22, bold = true)
-            Action(if (state.assisted) "Sarvam 105B · Cloud" else "Cloud off", primary = false) {
-                pairing = true
+        Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Label("Loomix", Modifier.weight(1f), size = 24, bold = true)
+            Box(Modifier.background(Color.White.copy(alpha = .65f), Corners)) {
+                Action(if (state.assisted) "Sarvam 105B · Cloud" else "Cloud off", primary = false) {
+                    pairing = true
+                }
             }
         }
-        if (state.turns.isNotEmpty() || state.pending) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Character(state.pending, Modifier.size(64.dp))
-                Action(name, primary = false) { naming = true }
-            }
-        }
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            state = list,
-            contentPadding = PaddingValues(vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        ) {
-            if (state.turns.isEmpty() && !state.pending) {
-                item {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Character(false, Modifier.size(164.dp))
-                        Label("What’s on your mind?", Modifier.padding(vertical = 12.dp),
-                            size = 24, bold = true)
-                        Action(if (state.name.isEmpty()) "Name your companion" else name,
-                            primary = false) { naming = true }
+        BoxWithConstraints(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth()) {
+            val home = state.turns.isEmpty()
+            val compact = maxHeight < 360.dp
+            val side = minOf(maxWidth, if (home) minOf(maxHeight * .61f, 380.dp)
+                else minOf(maxHeight * .38f, 250.dp))
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center) {
+                Character(state, Modifier.size(side))
+                if (state.pending) {
+                    Label("Thinking…", Modifier.live().padding(10.dp), Pine, bold = true)
+                } else {
+                    if (home && !compact) {
+                        Label("What’s on your mind?", Modifier.padding(vertical = 10.dp),
+                            size = 26, bold = true, align = TextAlign.Center)
+                    }
+                    Action(if (state.name.isEmpty()) "Name your companion" else name,
+                        primary = false) { naming = true }
+                }
+                if (!home) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        state = list,
+                        contentPadding = PaddingValues(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(state.turns) { turn ->
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Label(turn.question, Modifier.align(Alignment.End).padding(start = 28.dp)
+                                    .background(Mint, Corners).padding(14.dp))
+                                Label(name, color = Pine, size = 14, bold = true)
+                                Label(turn.reply, Modifier.padding(end = 12.dp))
+                            }
+                        }
                     }
                 }
-            }
-            items(state.turns) { turn ->
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Label(turn.question, Modifier.align(Alignment.End).padding(start = 28.dp)
-                        .background(Mint, Corners).padding(14.dp))
-                    Label(name, color = Pine, size = 14, bold = true)
-                    Label(turn.reply, Modifier.padding(end = 12.dp))
-                }
-            }
-            if (state.pending) {
-                item { Label("Thinking…", Modifier.live(), Pine, bold = true) }
             }
         }
         state.error?.let { Label(it, Modifier.live(), Color(0xFF9D382A)) }
         if (!state.assisted) {
             Label("You can draft here. Enable cloud replies to send.", color = Muted, size = 14)
         }
-        Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = 640.dp).padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             Field(state.draft, conversation::edit, "Message", Modifier.weight(1f),
                 readOnly = state.pending)
             Spacer(Modifier.width(8.dp))
@@ -105,9 +114,8 @@ fun ConversationScreen(conversation: Conversation) {
             }
         }
     }
-    LaunchedEffect(state.turns.size, state.pending) {
-        if (state.pending) list.scrollToItem(state.turns.size)
-        else if (state.turns.isNotEmpty()) list.scrollToItem(state.turns.lastIndex)
+    LaunchedEffect(state.turns.size) {
+        if (state.turns.isNotEmpty()) list.scrollToItem(state.turns.lastIndex)
     }
 
     if (naming) {
@@ -132,7 +140,7 @@ fun ConversationScreen(conversation: Conversation) {
                     pairing = false
                 }
             }
-            Label("Enter the 10 digits shown on your computer.")
+            Label("Start the gateway on your computer and enter your Sarvam key there. Type the 10-digit phone code here.")
             Field(code, { if (it.length <= 10 && it.all { c -> c in '0'..'9' }) code = it },
                 "Phone code", single = true, secret = true)
             Action("Enable cloud", enabled = code.length == 10) {
@@ -160,10 +168,10 @@ private fun Sheet(title: String, dismiss: () -> Unit, content: @Composable Colum
 @Composable
 private fun Label(
     text: String, modifier: Modifier = Modifier, color: Color = Ink, size: Int = 17,
-    bold: Boolean = false,
+    bold: Boolean = false, align: TextAlign = TextAlign.Start,
 ) {
     BasicText(text, modifier, style = TextStyle(
-        color = color, fontSize = size.sp, lineHeight = (size + 7).sp,
+        color = color, fontSize = size.sp, lineHeight = (size + 7).sp, textAlign = align,
         fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
     ))
 }

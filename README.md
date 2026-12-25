@@ -10,6 +10,8 @@ That sentence captures the problem behind Loomix. You might want to remember how
 
 You can name the character, change its name and draft a message with cloud access off. Enabling cloud replies lets you send a message and stop waiting for a response. An interrupted or failed turn leaves the draft available for editing.
 
+The character tilts its head while waiting for a reply. Its greeting and text replies have a short, silent facial animation. Tap the character to replay the expression without sending a message.
+
 The name and conversation live in memory for the current session. Voice, saved memories, selective forgetting and on-device generation are outside this build. A live provider reply on a phone still needs verification.
 
 ## Build and test
