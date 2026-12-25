@@ -12,6 +12,8 @@ You can name the character, change its name and draft a message with cloud acces
 
 The character tilts its head while waiting for a reply. Its greeting and text replies have a short, silent facial animation. Tap the character to replay the expression without sending a message.
 
+Use **Make a plan** or **Compare options** to add details to your draft. The panels work with cloud replies off. After a reply, tap **Minimize** to keep the latest answer in view and bring the panels back. Tap **Conversation** to read the full exchange.
+
 The name and conversation live in memory for the current session. Voice, saved memories, selective forgetting and on-device generation are outside this build. A live provider reply on a phone still needs verification.
 
 ## Build and test
@@ -46,7 +48,7 @@ python3 gateway/server.py --persona /path/to/companion.txt
 3. Tap **Set up**, enter the 10-digit phone code printed by the gateway and tap **Enable cloud**. Only **Send** starts a request. The code expires after one hour. Each gateway run allows up to 60 provider requests.
 4. Try a fictional example such as “I have three minutes for a talk. Can I cover 25 slides?” Follow up with a new constraint and check whether the answer changes.
 
-Each send includes the nickname, current message and up to three preceding exchanges. **Stop** cancels the phone request and discards late replies. An upstream request may still finish and be billed. To disable sending, tap **Sarvam 105B · Cloud** and choose **Turn off cloud**.
+Each send includes the nickname, current message and up to three preceding exchanges. **Stop** cancels the phone request and discards late replies. An upstream request may still finish and be billed. To disable sending, tap **Cloud · Sarvam 105B** and choose **Turn off cloud**.
 
 The gateway listens on `127.0.0.1:8787` for local development. Only the debug manifest permits network access. Stop the gateway with Ctrl+C and run `adb reverse --remove tcp:8787` when finished.
 

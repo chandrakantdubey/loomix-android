@@ -10,7 +10,9 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 
 [libraries]
-activity = { module = "androidx.activity:activity-ktx", version = "1.9.3" }
+activity = { module = "androidx.activity:activity-compose", version = "1.9.3" }
+animation = { module = "androidx.compose.animation:animation", version.ref = "compose" }
+icons = { module = "androidx.compose.material:material-icons-core", version = "1.7.6" }
 foundation = { module = "androidx.compose.foundation:foundation", version.ref = "compose" }
 lifecycle-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycle" }

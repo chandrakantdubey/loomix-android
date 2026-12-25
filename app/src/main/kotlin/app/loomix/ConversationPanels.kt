@@ -1,0 +1,70 @@
+package app.loomix
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+
+internal enum class PanelType { Name, Cloud, Plan, Compare }
+
+@Composable
+internal fun ConversationPanel(
+    panel: PanelType, state: ConversationState, conversation: Conversation, close: () -> Unit,
+) {
+    when (panel) {
+        PanelType.Name -> Panel("What should I answer to?", close) {
+            var name by remember { mutableStateOf(state.name) }
+            Label("I’m an AI companion. You can rename me anytime this session.", color = Soft)
+            Field(name, { if (it.length <= 32) name = it }, "Companion name", maxLines = 1)
+            Action("Save name", Modifier.fillMaxWidth(), primary = true) {
+                conversation.rename(name)
+                close()
+            }
+        }
+        PanelType.Cloud -> Panel("Cloud replies", close) {
+            var code by remember { mutableStateOf("") }
+            Label("When you send, Sarvam 105B receives the companion’s name, your message " +
+                "and up to three previous exchanges through your computer.", color = Soft)
+            if (state.assisted) {
+                Action("Turn off cloud", Modifier.fillMaxWidth()) {
+                    conversation.disable()
+                    close()
+                }
+            }
+            Label("Enter the Sarvam key on your computer. Use the 10-digit phone code here.")
+            Field(code, { if (it.length <= 10 && it.all { c -> c in '0'..'9' }) code = it },
+                "Phone code", maxLines = 1, secret = true)
+            Action(if (state.assisted) "Update code" else "Enable cloud", Modifier.fillMaxWidth(),
+                primary = true, enabled = code.length == 10) {
+                conversation.enable(code)
+                close()
+            }
+        }
+        PanelType.Plan, PanelType.Compare -> {
+            val plan = panel == PanelType.Plan
+            Panel(if (plan) "Make a plan" else "Compare options", close) {
+                var topic by remember { mutableStateOf("") }
+                var details by remember { mutableStateOf("") }
+                Field(topic, { topic = it }, if (plan) "What’s the goal?" else "Which options are you considering?")
+                Field(details, { details = it }, if (plan) "Time or budget limits (optional)"
+                    else "What matters most? (optional)")
+                val draft = buildString {
+                    if (state.draft.isNotBlank()) appendLine(state.draft)
+                    append(if (plan) "Help me plan " else "Help me compare ")
+                    append(topic.trim())
+                    if (details.isNotBlank()) {
+                        append(if (plan) "\nConstraints: " else "\nPriorities: ")
+                        append(details.trim())
+                    }
+                }
+                val tooLong = draft.length > 1200
+                Label(if (tooLong) "Shorten by ${draft.length - 1200} characters to fit your draft."
+                    else "You can edit the draft before sending.", color = if (tooLong) Apricot else Soft)
+                Action("Add to draft", Modifier.fillMaxWidth(), primary = true,
+                    enabled = topic.isNotBlank() && !tooLong && !state.pending) {
+                    conversation.edit(draft)
+                    close()
+                }
+            }
+        }
+    }
+}

@@ -29,6 +29,8 @@ android {
 
 dependencies {
     implementation(libs.activity)
+    implementation(libs.animation)
+    implementation(libs.icons)
     implementation(libs.foundation)
     implementation(libs.lifecycle.compose)
     implementation(libs.viewmodel)

@@ -2,7 +2,7 @@
     <application
         android:allowBackup="false"
         android:label="Loomix"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@style/Theme.Loomix"
         android:usesCleartextTraffic="false">
         <activity
             android:name="app.loomix.MainActivity"

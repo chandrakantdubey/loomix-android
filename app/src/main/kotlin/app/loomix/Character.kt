@@ -36,6 +36,7 @@ import kotlin.math.sin
 fun Character(
     state: ConversationState,
     modifier: Modifier = Modifier,
+    lookingDown: Boolean = false,
 ) {
     val idle = rememberInfiniteTransition(label = "Hover")
     val phase by idle.animateFloat(
@@ -43,6 +44,7 @@ fun Character(
         label = "Breathing and gaze",
     )
     val tilt by animateFloatAsState(if (state.pending) 1f else 0f, label = "Thinking")
+    val attention by animateFloatAsState(if (lookingDown) 1f else 0f, label = "Look at workspace")
     var replay by remember { mutableIntStateOf(0) }
     val expression = remember { Animatable(1f) }
     val lips = remember { Path() }
@@ -79,7 +81,7 @@ fun Character(
                 translate(top = 5f * breath + 2f * nod) {
                     drawBody(t, turn)
                     rotate(turn - 10f * tilt + nod * 3f, Offset(160f, 180f)) {
-                        drawHead(turn, blink, tilt, mouth, lips)
+                        drawHead(turn, blink, tilt, attention, mouth, lips)
                     }
                 }
             }
@@ -111,14 +113,28 @@ private val Star = Path().apply {
     quadraticTo(-1f, 1f, -9f, 0f)
     quadraticTo(-1f, -1f, 0f, -12f)
 }
-private val Shadow = Brush.radialGradient(listOf(Color(0x48285A50), Color.Transparent),
-    Offset(160f, 299f), 92f)
+private val Halo = Brush.radialGradient(
+    0f to Color(0x8843C8BC), .52f to Color(0x46368097), 1f to Color(0x00153758),
+    center = Offset(160f, 155f), radius = 225f,
+)
+private val Reflection = Brush.radialGradient(listOf(Color(0x774AD4C0), Color(0x00133040)),
+    Offset(160f, 299f), 99f)
+private val Stars = listOf(
+    Offset(20f, 145f), Offset(122f, 10f), Offset(263f, 254f), Offset(309f, 119f),
+    Offset(63f, 262f), Offset(188f, 19f), Offset(91f, 291f), Offset(37f, 42f),
+)
 private val Sides = intArrayOf(-1, 1)
 
 private fun DrawScope.drawStage(breath: Float) {
-    scale(1f + breath * .07f, .13f, Offset(160f, 299f)) {
-        drawCircle(Shadow, 92f, Offset(160f, 299f))
+    drawCircle(Halo, 225f, Offset(160f, 155f))
+    Stars.forEachIndexed { index, point ->
+        drawCircle(Ice, 1.3f, point, alpha = .45f + .25f * sin(index + breath))
     }
+    scale(1f + breath * .07f, .13f, Offset(160f, 299f)) {
+        drawCircle(Reflection, 99f, Offset(160f, 299f))
+    }
+    drawOval(Color(0x4449CCBE), Offset(74f, 289f), Size(172f, 20f), style = Stroke(.8f))
+    drawOval(Color(0x2249CCBE), Offset(51f, 283f), Size(218f, 32f), style = Stroke(.6f))
     translate(35f, 81f - breath * 4f) { drawPath(Star, Color(0xFF47BCA7)) }
     translate(283f, 195f + breath * 3f) { drawPath(Star, Color(0xFFF5A247)) }
     drawCircle(Color(0xFFEBA03F), 3.5f, Offset(286f, 78f + breath * 4f))
@@ -194,7 +210,9 @@ private val Lens = Brush.linearGradient(
     listOf(Color(0x38FFFFFF), Color(0x00FFFFFF)), Offset(106f, 81f), Offset(125f, 122f),
 )
 
-private fun DrawScope.drawHead(turn: Float, blink: Float, thinking: Float, mouth: Float, lips: Path) {
+private fun DrawScope.drawHead(
+    turn: Float, blink: Float, thinking: Float, attention: Float, mouth: Float, lips: Path,
+) {
     drawPath(Ear, EarLight)
     rotate(-30f, Offset(89f, 53f)) {
         drawOval(Color(0xFF357E7C), Offset(76f, 30f), Size(26f, 51f))
@@ -203,14 +221,14 @@ private fun DrawScope.drawHead(turn: Float, blink: Float, thinking: Float, mouth
     drawPath(Fold, EarLight)
     drawOval(Color(0xFF448883), Offset(224f, 45f), Size(40f, 25f))
     drawRoundRect(Shell, Offset(48f, 44f), Size(224f, 161f), CornerRadius(85f, 75f))
-    translate(left = turn * 1.7f) {
+    translate(left = turn * 1.7f, top = attention * 3f) {
         drawRoundRect(Color(0xFFFAFFFB), Offset(64f, 68f), Size(192f, 124f), CornerRadius(66f))
         drawRoundRect(Color(0xFF789396), Offset(64f, 65f), Size(192f, 124f), CornerRadius(66f))
         drawRoundRect(Glass, Offset(67f, 69f), Size(186f, 118f), CornerRadius(63f))
         drawRoundRect(Lens, Offset(79f, 75f), Size(155f, 77f), CornerRadius(50f))
         for (side in Sides) {
             val lift = thinking * if (side == 1) 10f else 3f
-            translate(160f + side * 38f + turn, 125f - lift) {
+            translate(160f + side * 38f + turn, 125f - lift + attention * 4f) {
                 drawArc(Ice, 208f, 105f, false, Offset(-13f, -30f - lift * .4f), Size(26f, 16f),
                     style = Stroke(3.5f, cap = StrokeCap.Round))
                 scale(1f, .11f + .89f * blink, Offset.Zero) {
