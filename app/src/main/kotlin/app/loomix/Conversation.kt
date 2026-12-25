@@ -16,6 +16,7 @@ data class Turn(val question: String, val reply: String)
 data class ConversationState(
     val name: String = "",
     val turns: List<Turn> = emptyList(),
+    val preferences: Preferences = Preferences(),
     val draft: String = "",
     val assisted: Boolean = false,
     val direct: Boolean = false,
@@ -45,6 +46,24 @@ class Conversation(
         private set
     private var request: Job? = null
     val voice = VoiceSession(scope, this)
+
+    init {
+        access?.let { device ->
+            scope.launch {
+                runCatching { device.settings.load() }.onSuccess {
+                    current.value = current.value.copy(preferences = it)
+                }.onFailure { voiceError("Settings unavailable. Using defaults.") }
+            }
+        }
+    }
+
+    fun configure(value: Preferences) {
+        current.value = current.value.copy(preferences = value)
+        scope.launch {
+            runCatching { access?.settings?.save(value) }
+                .onFailure { voiceError("Couldn’t save settings on this phone.") }
+        }
+    }
 
     fun voiceError(message: String) {
         current.value = current.value.copy(error = message)

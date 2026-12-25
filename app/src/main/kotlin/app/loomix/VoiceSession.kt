@@ -166,13 +166,15 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                 phase(VoicePhase.Thinking)
                 val reply = chat.voiceReply(text)
                 ensureActive()
+                val prefs = chat.state.value.preferences
                 for (part in speechSegments(reply)) {
                     phase(VoicePhase.Preparing)
                     val lang = when {
+                        prefs.language != "auto" -> prefs.language
                         part.any { it in '\u0900'..'\u097F' } -> "hi-IN"
                         else -> "en-IN"
                     }
-                    val bytes = speech.synthesize(part, lang, 1.0)
+                    val bytes = speech.synthesize(part, lang, prefs.speed / 100.0)
                     ensureActive()
                     if (id != generation) return@launch
                     play(bytes)

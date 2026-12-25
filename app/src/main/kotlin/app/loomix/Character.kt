@@ -38,19 +38,23 @@ fun Character(
     modifier: Modifier = Modifier,
     lookingDown: Boolean = false,
     voice: VoiceState = VoiceState(),
+    still: Boolean = false,
 ) {
-    val idle = rememberInfiniteTransition(label = "Hover")
-    val phase by idle.animateFloat(
-        0f, (2 * PI).toFloat(), infiniteRepeatable(tween(18000, easing = LinearEasing)),
-        label = "Breathing and gaze",
-    )
-    val tilt by animateFloatAsState(if (state.pending) 1f else 0f, label = "Thinking")
-    val attention by animateFloatAsState(if (lookingDown) 1f else 0f, label = "Look at workspace")
+    val phase = if (still) 0f else {
+        val idle = rememberInfiniteTransition(label = "Hover")
+        idle.animateFloat(
+            0f, (2 * PI).toFloat(), infiniteRepeatable(tween(18000, easing = LinearEasing)),
+            label = "Breathing and gaze",
+        ).value
+    }
+    val tilt by animateFloatAsState(if (state.pending && !still) 1f else 0f, label = "Thinking")
+    val attention by animateFloatAsState(if (lookingDown && !still) 1f else 0f, label = "Look at workspace")
     var replay by remember { mutableIntStateOf(0) }
     val expression = remember { Animatable(1f) }
     val lips = remember { Path() }
     // A brief silent expression for the greeting and each completed text reply.
-    LaunchedEffect(state.turns.size, replay) {
+    LaunchedEffect(state.turns.size, replay, still) {
+        if (still) return@LaunchedEffect expression.snapTo(1f)
         val length = state.turns.lastOrNull()?.reply?.length ?: 20
         expression.snapTo(0f)
         expression.animateTo(1f, tween((length * 55).coerceIn(1400, 3600), easing = LinearEasing))
@@ -63,7 +67,7 @@ fun Character(
         modifier.semantics { contentDescription = state.name.ifBlank { "Your companion" } }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null,
-                enabled = !state.pending, role = Role.Button, onClickLabel = "Replay expression",
+                enabled = !still && !state.pending, role = Role.Button, onClickLabel = "Replay expression",
             ) { replay++ },
     ) {
         val t = phase
@@ -82,7 +86,7 @@ fun Character(
                 translate(top = 5f * breath + 2f * nod) {
                     drawBody(t, turn)
                     rotate(turn - 10f * tilt + nod * 3f, Offset(160f, 180f)) {
-                        drawHead(turn, blink, tilt, attention, if (voice.active) voice.amplitude else mouth, lips)
+                        drawHead(turn, blink, tilt, attention, if (still) 0f else if (voice.active) voice.amplitude else mouth, lips)
                     }
                 }
             }

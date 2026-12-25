@@ -10,6 +10,8 @@ That sentence captures the problem behind Loomix. You might want to remember how
 
 You can name the character, change its name and draft a message with cloud access off. Enabling cloud replies lets you send a message and stop waiting for a response. An interrupted or failed turn leaves the draft available for editing.
 
+Open **Settings** in the top bar to choose the 3D hologram or robot, pause character movement, enlarge conversation text or adjust cloud speech speed and playback language. These preferences persist on this phone. The OpenGL ES portrait uses an adapted [CC0 MakeHuman mesh and expression targets](https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/LICENSE.ASSETS.md). The robot is also the fallback if the portrait cannot load.
+
 The character tilts its head while waiting for a reply. Text replies have a short, silent facial animation. During audio playback the mouth follows the playback position and signal level.
 
 Use **Make a plan** or **Compare options** to add details to your draft. The panels work with cloud replies off. After a reply, tap **Minimize** to keep the latest answer in view and bring the panels back. Tap **Conversation** to read the full exchange.
@@ -43,6 +45,8 @@ python3 tools/install_model.py large
 ```
 
 The installer verifies each file on both devices. You can pass `--file /path/to/model.gguf` to reuse the same download. Open **Cloud off**, choose a local model and send a message. Generation runs on the phone CPU with no network fallback. Switching providers excludes earlier turns from future requests. Local context fits 2,048 tokens, reserving 192 tokens for the reply. If the input is too long, Loomix tries once without previous turns. Small models can repeat themselves or give inaccurate answers. Voice requires the direct cloud connection.
+
+On a Moto G85 5G with Android 16, a single short arithmetic test per model produced a correct result. The 0.5B model followed the requested one-digit format. The 1.5B model spelled out the number. UI polling observed completion by roughly 9 and 19 seconds respectively after tapping Send. These initial observations include polling overhead. Long answers can take considerably longer.
 
 ## Enable cloud replies
 
@@ -79,7 +83,7 @@ python3 gateway/server.py --persona /path/to/companion.txt
 3. Tap **Set up**, enter the 10-digit phone code printed by the gateway and tap **Enable cloud**. Only **Send** starts a request. The code expires after one hour. Each gateway run allows up to 60 provider requests.
 4. Try a fictional example such as “I have three minutes for a talk. Can I cover 25 slides?” Follow up with a new constraint and check whether the answer changes.
 
-Each send includes the nickname, current message and up to three preceding exchanges. **Stop** cancels the phone request and discards late replies. An upstream request may still finish and be billed. To disable sending, tap **Cloud · Sarvam 105B** and choose **Turn off cloud**.
+Each send includes the nickname, current message and up to three preceding exchanges. **Stop** cancels the phone request and discards late replies. An upstream request may still finish and be billed. To disable sending, tap **Sarvam 105B** and choose **Turn off cloud**.
 
 The gateway listens on `127.0.0.1:8787` for local development. Only the debug manifest permits network access. Stop the gateway with Ctrl+C and run `adb reverse --remove tcp:8787` when finished.
 

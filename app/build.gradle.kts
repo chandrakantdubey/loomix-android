@@ -36,6 +36,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.preferences)
     implementation(libs.activity)
     implementation(libs.animation)
     implementation(libs.icons)

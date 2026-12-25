@@ -58,7 +58,7 @@ fun ConversationScreen(conversation: Conversation) {
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Header(state.assisted, state.local) { open(if (panel == PanelType.Cloud) null else PanelType.Cloud) }
+            Header(state.assisted, state.local, { open(PanelType.Settings) }) { open(if (panel == PanelType.Cloud) null else PanelType.Cloud) }
             BoxWithConstraints(Modifier.weight(1f).padding(bottom = 14.dp)) {
                 val compact = maxHeight < 480.dp
                 val panelHeight = maxHeight * .79f
@@ -67,11 +67,11 @@ fun ConversationScreen(conversation: Conversation) {
                     Column(Modifier.weight(1f).fillMaxWidth(),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        Character(
-                            state, Modifier.weight(1f, fill = false).size(362.dp),
-                            lookingDown = panel != null || state.draft.isNotEmpty(),
-                            voice = voice,
-                        )
+                        val frame = Modifier.weight(1f, fill = false).size(440.dp)
+                        val down = panel != null || state.draft.isNotEmpty()
+                        val prefs = state.preferences
+                        if (prefs.portrait) Portrait(state, voice, down, prefs.still, frame)
+                        else Character(state, frame, down, voice, prefs.still)
                         AnimatedVisibility(!small && !state.pending && !voice.active && state.turns.isEmpty()) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Label("What’s on your mind?", Modifier.padding(top = 12.dp),
@@ -142,7 +142,7 @@ fun ConversationScreen(conversation: Conversation) {
 }
 
 @Composable
-private fun Header(assisted: Boolean, model: ModelPack?, cloud: () -> Unit) {
+private fun Header(assisted: Boolean, model: ModelPack?, settings: () -> Unit, cloud: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(30.dp)) {
@@ -154,10 +154,14 @@ private fun Header(assisted: Boolean, model: ModelPack?, cloud: () -> Unit) {
                     size.copy(width = size.width * .68f, height = size.height * .68f), style = stroke)
             }
         }
-        Label("Loomix", Modifier.weight(1f).padding(start = 10.dp), size = 23, bold = true)
-        Action(if (assisted) "Cloud · Sarvam 105B" else model?.let { "Local · ${it.label}" } ?: "Cloud off",
+        Label("Loomix", Modifier.weight(1f).padding(start = 8.dp), size = 20, bold = true, lines = 1)
+        Action(if (assisted) "Sarvam 105B" else model?.let { "Local · ${it.label}" } ?: "Cloud off",
             icon = if (assisted) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.Lock,
             tint = if (assisted) Mint else Soft, onClick = cloud)
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = settings)
+            .semantics { contentDescription = "Settings" }, contentAlignment = Alignment.Center) {
+            Glyph(Icons.Rounded.Settings, Soft)
+        }
     }
 }
 
@@ -212,8 +216,8 @@ private fun Transcript(
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Label(turn.question, Modifier.align(Alignment.End).padding(start = 22.dp)
                             .background(Color(0xFF203C42), RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp))
-                        Label(turn.reply, Modifier.live(), size = 17)
+                            .padding(horizontal = 14.dp, vertical = 10.dp), size = if (state.preferences.largerText) 21 else 16)
+                        Label(turn.reply, Modifier.live(), size = if (state.preferences.largerText) 22 else 17)
                     }
                 }
             }

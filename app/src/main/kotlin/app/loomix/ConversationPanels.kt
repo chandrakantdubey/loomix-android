@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 
-internal enum class PanelType { Name, Cloud, Plan, Compare, Voice }
+internal enum class PanelType { Name, Cloud, Plan, Compare, Voice, Settings }
 
 @Composable
 internal fun ConversationPanel(
@@ -12,6 +12,7 @@ internal fun ConversationPanel(
     startVoice: () -> Unit, close: () -> Unit,
 ) {
     when (panel) {
+        PanelType.Settings -> PreferencesPanel(conversation, state.preferences, close)
         PanelType.Voice -> Panel("Talk with your companion", close) {
             Label("While you’re here, speech clips go to Saaras, text goes to Sarvam 105B and replies go to Bulbul for playback. Voice uses your Sarvam credits.")
             Label("Speak over a reply to interrupt. Mute pauses the microphone. Leaving the app ends the session.", color = Soft)
