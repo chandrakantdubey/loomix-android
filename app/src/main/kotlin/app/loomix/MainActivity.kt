@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 class CompanionModel(app: Application) : AndroidViewModel(app) {
     private val access = DeviceAccess(app)
-    val conversation = Conversation(viewModelScope, access, ::Gateway)
+    val conversation = Conversation(viewModelScope, access, Vault(app), ::Gateway)
     init {
         viewModelScope.launch(Dispatchers.IO) { runCatching { access.prepare() } }
     }

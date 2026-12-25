@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 
-internal enum class PanelType { Name, Cloud, Plan, Compare, Voice, Settings }
+internal enum class PanelType { Name, Cloud, Plan, Compare, Voice, Settings, Topics }
 
 @Composable
 internal fun ConversationPanel(
@@ -12,6 +12,7 @@ internal fun ConversationPanel(
     startVoice: () -> Unit, close: () -> Unit,
 ) {
     when (panel) {
+        PanelType.Topics -> TopicsPanel(state, conversation, close)
         PanelType.Settings -> PreferencesPanel(conversation, state.preferences, close)
         PanelType.Voice -> Panel("Talk with your companion", close) {
             Label("While you’re here, speech clips go to Saaras, text goes to Sarvam 105B and replies go to Bulbul for playback. Voice uses your Sarvam credits.")
@@ -20,7 +21,7 @@ internal fun ConversationPanel(
         }
         PanelType.Name -> Panel("What should I answer to?", close) {
             var name by remember { mutableStateOf(state.name) }
-            Label("I’m an AI companion. You can rename me anytime this session.", color = Soft)
+            Label("I’m an AI companion. Your chosen name is saved on this phone. You can change it anytime.", color = Soft)
             Field(name, { if (it.length <= 32) name = it }, "Companion name", maxLines = 1)
             Action("Save name", Modifier.fillMaxWidth(), primary = true) {
                 conversation.rename(name)
@@ -47,7 +48,7 @@ internal fun ConversationPanel(
             Label("Cloud replies")
             var code by remember { mutableStateOf("") }
             Label("When you send, Sarvam 105B receives the companion’s name, your message " +
-                "and up to three previous exchanges.", color = Soft)
+                "and up to three previous exchanges from this topic. Saved notes require separate sharing.", color = Soft)
             if (state.assisted) {
                 Action("Turn off cloud", Modifier.fillMaxWidth()) {
                     conversation.disable()

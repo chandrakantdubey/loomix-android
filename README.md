@@ -16,7 +16,11 @@ The character tilts its head while waiting for a reply. Text replies have a shor
 
 Use **Make a plan** or **Compare options** to add details to your draft. The panels work with cloud replies off. After a reply, tap **Minimize** to keep the latest answer in view and bring the panels back. Tap **Conversation** to read the full exchange.
 
-The name and conversation live in memory for the current session. A synthetic question on a Moto G85 5G running Android 16 received a direct Sarvam 105B text reply.
+Open **Topics & memory** to create a topic, switch back, save or correct one note per topic, or forget it. Choose seven-day expiry or keep it until deletion. This build stores your companion’s name, topic titles, current topic and approved notes in an encrypted profile in Room. Android Keystore holds its key. Drafts and transcripts stay in memory for this session. Switching topics parks the draft and conversation and ends voice. Deleting a topic drops that topic’s draft and conversation.
+
+Local models use the active note. Cloud providers receive it only after you select **Include saved note with cloud requests**. Review **Next request** before sending. Turning off sharing, saving a correction or forgetting a note excludes earlier turns from subsequent requests. Use **Clear conversation and draft** to remove visible history as well. Cloud access starts disabled on every cold launch.
+
+A synthetic question on a Moto G85 5G running Android 16 received a direct Sarvam 105B text reply.
 
 ## Build and test
 
@@ -83,7 +87,7 @@ python3 gateway/server.py --persona /path/to/companion.txt
 3. Tap **Set up**, enter the 10-digit phone code printed by the gateway and tap **Enable cloud**. Only **Send** starts a request. The code expires after one hour. Each gateway run allows up to 60 provider requests.
 4. Try a fictional example such as “I have three minutes for a talk. Can I cover 25 slides?” Follow up with a new constraint and check whether the answer changes.
 
-Each send includes the nickname, current message and up to three preceding exchanges. **Stop** cancels the phone request and discards late replies. An upstream request may still finish and be billed. To disable sending, tap **Sarvam 105B** and choose **Turn off cloud**.
+Each send includes the nickname, current message and up to three preceding exchanges from the active topic, plus the saved note when sharing is enabled. **Stop** cancels the phone request and discards late replies. An upstream request may still finish and be billed. To disable sending, tap **Sarvam 105B** and choose **Turn off cloud**.
 
 The gateway listens on `127.0.0.1:8787` for local development. Only the debug manifest permits network access. Stop the gateway with Ctrl+C and run `adb reverse --remove tcp:8787` when finished.
 

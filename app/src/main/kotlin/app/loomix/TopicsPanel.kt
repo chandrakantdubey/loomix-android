@@ -1,0 +1,69 @@
+package app.loomix
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+internal fun TopicsPanel(state: ConversationState, chat: Conversation, close: () -> Unit) {
+    val topic = state.topic
+    var title by remember { mutableStateOf("") }
+    var note by remember(topic) { mutableStateOf(topic.note) }
+    var week by remember(topic) { mutableStateOf(topic.expires > 0) }
+    var confirm by remember { mutableStateOf(false) }
+    val full = Modifier.fillMaxWidth()
+    Panel("Topics & memory", close) {
+        Label("Current topic · ${topic.title}", color = Mint)
+        Field(title, { if (it.length <= 48) title = it }, "New topic", maxLines = 1)
+        val unique = state.profile.topics.none { it.title.equals(title.trim(), ignoreCase = true) }
+        Action("Create topic", full, enabled = title.isNotBlank() && unique) {
+            chat.newTopic(title)
+            close()
+        }
+        state.profile.topics.filterNot { it.id == topic.id }.forEach { item ->
+            Action("Resume ${item.title}", full) { chat.switchTopic(item.id); close() }
+        }
+        Label("Saved note", bold = true)
+        Label("Write a fact or next step for this topic. Local models use it automatically. Your other topics stay separate.", color = Soft)
+        Field(note, { if (it.length <= 400) note = it }, "What should I remember?")
+        Action(if (week) "Keep for 7 days" else "Keep until I forget", full) { week = !week }
+        Action("Save note", full, primary = true, enabled = note.isNotBlank()) {
+            chat.saveNote(note, if (week) System.currentTimeMillis() + 604800000L else 0)
+            close()
+        }
+        if (topic.note.isNotEmpty()) {
+            val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+            Label("Written by you · ${date.format(Date(topic.updated))}", color = Soft)
+            if (topic.expires > 0) Label("Expires ${date.format(Date(topic.expires))}", color = Soft)
+            if (state.assisted) {
+                Action(if (state.shareNote) "Stop sharing note" else "Include saved note with cloud requests",
+                    full, enabled = note == topic.note) {
+                    chat.shareNote(!state.shareNote)
+                    close()
+                }
+                Label("Sharing ends when you change topics, edit the note or disconnect.", color = Soft)
+            }
+            Action("Forget note", full, tint = Apricot) { chat.saveNote(""); close() }
+        }
+        Label("Next request", bold = true)
+        Label("Companion · ${state.name.ifEmpty { "Unnamed" }}")
+        Label("Note · " + if (state.local != null || state.shareNote)
+            topic.note.ifBlank { "None" } else "Excluded")
+        state.history().forEach { turn ->
+            Label(turn.question, color = Soft)
+            Label(turn.reply)
+        }
+        Label("Message · ${state.draft.ifBlank { "No draft" }}")
+        Label("Topic titles stay local. The conversation and draft last for this session. Switching topics ends voice.", color = Soft)
+        if (confirm) {
+            Label("Delete this topic, note, draft and conversation?")
+            Action("Delete permanently", full, tint = Apricot) { chat.deleteTopic(); close() }
+            Action("Cancel", full) { confirm = false }
+        } else {
+            Action("Clear conversation and draft", full) { chat.clearTurns(); close() }
+            Action("Delete topic", full, tint = Apricot) { confirm = true }
+        }
+    }
+}

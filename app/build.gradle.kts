@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kapt)
 }
 
 android {
@@ -36,6 +37,8 @@ android {
 }
 
 dependencies {
+    implementation(libs.room)
+    kapt(libs.room.compiler)
     implementation(libs.preferences)
     implementation(libs.activity)
     implementation(libs.animation)

@@ -10,11 +10,16 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class Turn(val question: String, val reply: String)
 
 data class ConversationState(
-    val name: String = "",
+    val profile: Profile = Profile(),
+    val ready: Boolean = true,
+    val saving: Boolean = false,
+    val shareNote: Boolean = false,
     val turns: List<Turn> = emptyList(),
     val preferences: Preferences = Preferences(),
     val draft: String = "",
@@ -25,7 +30,16 @@ data class ConversationState(
     val pending: Boolean = false,
     val error: String? = null,
 ) {
-    fun history() = turns.drop(contextStart).takeLast(3)
+    val name get() = profile.name
+    val topic get() = profile.topic
+    fun history(now: Long = System.currentTimeMillis()) =
+        if (topic.valid(now)) turns.drop(contextStart).takeLast(3) else emptyList()
+    fun input(question: String, now: Long = System.currentTimeMillis()): String {
+        if (topic.note.isBlank() || !topic.valid(now) || (local == null && !shareNote)) return question
+        val message = "Saved note — ${topic.note}\n\n$question"
+        if (message.length > 1200) throw ReplyFailure("Shorten your message or turn off the saved note.")
+        return message
+    }
 }
 
 fun interface Generator {
@@ -38,16 +52,34 @@ class ReplyFailure(val detail: String) : IOException(detail)
 class Conversation(
     private val scope: CoroutineScope,
     val access: DeviceAccess? = null,
+    private val memory: Memory? = null,
     private val connect: (String) -> Generator,
 ) {
-    private val current = MutableStateFlow(ConversationState())
+    private val current = MutableStateFlow(ConversationState(ready = memory == null))
     val state = current.asStateFlow()
     internal var generator: Generator? = null
         private set
     private var request: Job? = null
     val voice = VoiceSession(scope, this)
 
+    private data class Session(val turns: List<Turn>, val draft: String, val contextStart: Int)
+    private val parked = mutableMapOf<String, Session>()
+    private val writes = Mutex()
+    private var revision = 0
+    private var canWrite = true
+
     init {
+        if (memory != null) scope.launch {
+            runCatching { memory.read() }.onSuccess { saved ->
+                val profile = saved?.purge(System.currentTimeMillis()) ?: Profile()
+                current.value = current.value.copy(profile = profile, ready = true)
+                if (profile != saved) persist(profile)
+            }.onFailure {
+                canWrite = false
+                current.value = current.value.copy(ready = true,
+                    error = "Saved topics unavailable. Changes will last for this session only.")
+            }
+        }
         access?.let { device ->
             scope.launch {
                 runCatching { device.settings.load() }.onSuccess {
@@ -55,6 +87,71 @@ class Conversation(
                 }.onFailure { voiceError("Settings unavailable. Using defaults.") }
             }
         }
+    }
+
+    private fun persist(profile: Profile) {
+        current.value = current.value.copy(profile = profile)
+        val store = memory ?: return
+        if (!canWrite) return voiceError("Storage unavailable. Changes are temporary.")
+        val version = ++revision
+        current.value = current.value.copy(saving = true)
+        scope.launch {
+            val saved = runCatching { writes.withLock { store.write(profile) } }
+            if (version == revision) {
+                current.value = current.value.copy(saving = false)
+                if (saved.isFailure) voiceError("Changes were not saved. The previous version may return.")
+            }
+        }
+    }
+
+    fun newTopic(title: String) {
+        val clean = title.trim()
+        if (clean.length !in 1..48) return
+        val profile = current.value.profile
+        val topic = Topic(clean)
+        select(profile.copy(topics = profile.topics + topic, active = topic.id))
+    }
+
+    fun switchTopic(id: String) {
+        val profile = current.value.profile
+        if (id != profile.active && profile.topics.any { it.id == id }) select(profile.copy(active = id))
+    }
+
+    private fun select(next: Profile, forget: Boolean = false) {
+        stop()
+        val old = current.value
+        if (!forget) parked[old.topic.id] = Session(old.turns, old.draft, old.contextStart)
+        val session = parked.remove(next.active)
+        val expired = !next.topic.valid(System.currentTimeMillis())
+        current.value = old.copy(turns = session?.turns.orEmpty(), draft = session?.draft.orEmpty(),
+            contextStart = if (expired) session?.turns?.size ?: 0 else session?.contextStart ?: 0, shareNote = false, error = null)
+        persist(if (expired) next.revise("") else next)
+    }
+
+    fun deleteTopic() {
+        val profile = current.value.profile
+        val others = profile.topics.filterNot { it.id == profile.active }.ifEmpty { listOf(Topic("Home")) }
+        select(profile.copy(topics = others, active = others.first().id), forget = true)
+    }
+
+    fun clearTurns() {
+        stop()
+        current.value = current.value.copy(turns = emptyList(), contextStart = 0,
+            draft = "", shareNote = false, error = null)
+    }
+
+    fun saveNote(note: String, expires: Long = 0) {
+        if (note.length > 400) return
+        stop()
+        val old = current.value
+        current.value = old.copy(shareNote = false, contextStart = old.turns.size)
+        persist(old.profile.revise(note, expires))
+    }
+
+    fun shareNote(allow: Boolean) {
+        if (!current.value.assisted) return
+        stop()
+        current.value = current.value.copy(shareNote = allow, contextStart = current.value.turns.size)
     }
 
     fun configure(value: Preferences) {
@@ -72,14 +169,14 @@ class Conversation(
     internal suspend fun voiceReply(question: String): String {
         val provider = generator ?: throw ReplyFailure("Choose a reply provider.")
         val old = current.value
-        val reply = provider.reply(old.name, old.history(), question.take(1200))
+        val reply = provider.reply(old.name, old.history(), old.input(question.take(1200)))
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         current.value = current.value.copy(turns = old.turns + Turn(question.take(1200), reply), error = null)
         return reply
     }
 
     fun rename(name: String) {
-        if (name.length <= 32) current.value = current.value.copy(name = name.trim())
+        if (name.length <= 32) persist(current.value.profile.copy(name = name.trim()))
     }
 
     fun edit(text: String) {
@@ -124,7 +221,8 @@ class Conversation(
     fun disable() {
         stop()
         generator = null
-        current.value = current.value.copy(assisted = false, direct = false, local = null,
+        parked.replaceAll { _, session -> session.copy(contextStart = session.turns.size) }
+        current.value = current.value.copy(assisted = false, direct = false, local = null, shareNote = false,
             contextStart = current.value.turns.size, error = null)
     }
 
@@ -148,7 +246,7 @@ class Conversation(
         current.value = old.copy(pending = true, error = null)
         request = scope.launch {
             try {
-                val reply = provider.reply(old.name, old.history(), question)
+                val reply = provider.reply(old.name, old.history(), old.input(question))
                 ensureActive()
                 current.value = current.value.copy(
                     turns = old.turns + Turn(question, reply),

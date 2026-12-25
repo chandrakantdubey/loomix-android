@@ -45,6 +45,13 @@ fun ConversationScreen(conversation: Conversation) {
     var panel by remember { mutableStateOf<PanelType?>(null) }
     var expanded by remember { mutableStateOf(true) }
     val focus = LocalFocusManager.current
+    LaunchedEffect(state.topic.id) { expanded = true }
+    if (!state.ready) {
+        Box(Modifier.fillMaxSize().background(Night), contentAlignment = Alignment.Center) {
+            Label("Opening topics…")
+        }
+        return
+    }
     val showThread = state.turns.isNotEmpty() && expanded
     fun open(value: PanelType?) {
         focus.clearFocus()
@@ -59,6 +66,20 @@ fun ConversationScreen(conversation: Conversation) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Header(state.assisted, state.local, { open(PanelType.Settings) }) { open(if (panel == PanelType.Cloud) null else PanelType.Cloud) }
+            if (panel == null) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CircleShape)
+                    .clickable(role = Role.Button) { open(PanelType.Topics) }
+                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(Icons.AutoMirrored.Rounded.List, Mint)
+                    Label(state.topic.title, Modifier.weight(1f).padding(start = 10.dp), lines = 1, bold = true)
+                    Label(when {
+                        state.saving -> "Saving…"
+                        state.shareNote -> "Note shared"
+                        else -> "Topics & memory"
+                    }, color = if (state.shareNote) Apricot else Soft, size = 14)
+                    Glyph(Icons.Rounded.KeyboardArrowDown, Soft)
+                }
+            }
             BoxWithConstraints(Modifier.weight(1f).padding(bottom = 14.dp)) {
                 val compact = maxHeight < 480.dp
                 val panelHeight = maxHeight * .79f
