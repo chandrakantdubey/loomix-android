@@ -34,3 +34,5 @@ Launch.html
 *.key
 *.properties.local
 .secrets/
+__pycache__/
+*.pyc
