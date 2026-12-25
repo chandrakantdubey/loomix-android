@@ -15,7 +15,7 @@ import javax.crypto.spec.PSource
 class DeviceAccess(context: Context) {
     internal val settings = Settings(context.applicationContext)
     internal val directory = context.filesDir
-    private val debug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    internal val debug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     private val token = File(directory, "sarvam.bin")
     private val alias = "loomix.sarvam"
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

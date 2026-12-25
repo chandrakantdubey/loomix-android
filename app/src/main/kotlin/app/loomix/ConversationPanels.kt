@@ -31,10 +31,10 @@ internal fun ConversationPanel(
         }
         PanelType.Cloud -> Panel("Reply settings", close) {
             Label("On this phone")
-            val packs = ModelPack.entries.filter { pack ->
-                conversation.access?.let { pack.file(it.directory).length() == pack.bytes } == true
-            }
-            if (packs.isEmpty()) Label("Install a Qwen pack over USB for offline replies.", color = Soft)
+            val device = conversation.access ?: return@Panel
+            fun installed() = ModelPack.entries.filter { it.file(device.directory).length() == it.bytes }
+            var packs by remember { mutableStateOf(installed()) }
+            if (packs.isEmpty()) Label("Import a Qwen pack for offline replies.", color = Soft)
             packs.forEach { pack ->
                 Action(pack.label, Modifier.fillMaxWidth(), primary = state.local == pack) {
                     conversation.local(pack)
@@ -46,6 +46,8 @@ internal fun ConversationPanel(
                 close()
             }
             Label("Switching providers starts fresh context. Local replies stay on this phone.", color = Soft)
+            ManagePacks(conversation, device) { packs = installed() }
+            if (!device.debug) return@Panel
             Label("Cloud replies")
             var code by remember { mutableStateOf("") }
             Label("When you send, Sarvam 105B receives the companion’s name, your message " +
@@ -56,17 +58,22 @@ internal fun ConversationPanel(
                     close()
                 }
             }
-            if (conversation.access?.available() == true) {
+            if (device.available()) {
                 if (!state.direct) Action("Connect directly", Modifier.fillMaxWidth(), primary = true) {
                     conversation.direct()
                     close()
                 }
                 Label("Your phone can contact Sarvam directly using its encrypted key.", color = Soft)
-                Action("Remove key from phone") {
-                    conversation.disable()
-                    conversation.access.remove()
-                    close()
-                }
+                var removing by remember { mutableStateOf(false) }
+                if (removing) {
+                    Label("Reconnect over USB to provision another key.", color = Apricot)
+                    Action("Confirm key removal") {
+                        conversation.disable()
+                        if (!device.remove()) conversation.voiceError("Couldn’t remove the phone key.")
+                        close()
+                    }
+                    Action("Cancel") { removing = false }
+                } else Action("Remove key from phone") { removing = true }
             }
             Label("To use the USB gateway, enter the code from your computer.")
             Field(code, { if (it.length <= 10 && it.all { c -> c in '0'..'9' }) code = it },

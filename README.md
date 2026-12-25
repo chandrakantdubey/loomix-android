@@ -35,6 +35,8 @@ python3 -m unittest discover -s gateway -v
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
+For an unsigned, device-only release APK use `./gradlew :app:assembleRelease`. The release manifest omits internet and microphone permissions. It needs your signing configuration before distribution.
+
 Connect an ARM64 phone running Android 8.0 or newer over USB. Enable USB debugging and approve the computer on the phone. Check that one device is listed as `device`.
 
 ```sh
@@ -45,14 +47,20 @@ adb shell am start -n app.loomix.debug/app.loomix.MainActivity
 
 ## On-device replies
 
-After installing the debug app, install either or both [Qwen 0.5B](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) and [Qwen 1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) Instruct packs. These Apache 2.0 models use Q4_K_M quantization. Allow about 492 MB and 1.12 GB respectively on both the computer and the phone. Weights are separate from the APK.
+Install either or both [Qwen 0.5B](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) and [Qwen 1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) Instruct packs. These Apache 2.0 models use Q4_K_M quantization. Each copy takes about 492 MB or 1.12 GB respectively. Allow space for both the download and the private copy during phone import. Weights are separate from the APK.
+
+### From your phone
+
+Download the pinned [0.5B GGUF](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf) or [1.5B GGUF](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf) on your device. Tap **Cloud off → Manage model files**, choose the matching import button and select the file. Leave the panel open. Import checks available space, length and SHA-256 before installing a private copy. The original download can be removed after verification. Use the same panel to delete an installed pack. Release builds support this path and hide developer cloud controls.
+
+### From your computer, for debug builds
 
 ```sh
 python3 tools/install_model.py small
 python3 tools/install_model.py large
 ```
 
-The installer verifies each file on both devices. You can pass `--file /path/to/model.gguf` to reuse the same download. Open **Cloud off**, choose a local model and send a message. Generation runs on the phone CPU with no network fallback. Switching providers excludes earlier turns from future requests. Local context fits 2,048 tokens, reserving 192 tokens for the reply. If the input is too long, Loomix tries once without previous turns. Small models can repeat themselves or give inaccurate answers. Voice requires the direct cloud connection.
+The USB installer verifies each file on both devices. You can pass `--file /path/to/model.gguf` to reuse the same download. Open **Cloud off**, choose a local model and send a message. Generation runs on the phone CPU with no network fallback. Switching providers excludes earlier turns from future requests. Local context fits 2,048 tokens, reserving 192 tokens for the reply. If the input is too long, Loomix tries once without previous turns. Small models can repeat themselves or give inaccurate answers. Voice requires the direct cloud connection.
 
 On a Moto G85 5G with Android 16, a single short arithmetic test per model produced a correct result. The 0.5B model followed the requested one-digit format. The 1.5B model spelled out the number. UI polling observed completion by roughly 9 and 19 seconds respectively after tapping Send. These initial observations include polling overhead. Long answers can take considerably longer.
 

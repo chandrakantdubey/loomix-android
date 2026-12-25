@@ -72,20 +72,24 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, close: () 
         Choices("Standard" to !prefs.largerText, "Larger" to prefs.largerText) {
             chat.configure(prefs.copy(largerText = it == 1))
         }
-        Label("Cloud voice")
-        Label("Playback language and speed apply to the next spoken reply.", color = Soft)
-        val languages = listOf("auto", "en-IN", "hi-IN")
-        Choices("Auto" to (prefs.language == "auto"), "English" to (prefs.language == "en-IN"),
-            "हिन्दी" to (prefs.language == "hi-IN")) {
-            chat.configure(prefs.copy(language = languages[it]))
-        }
-        val rates = listOf(85, 100, 115)
-        Choices("0.85×" to (prefs.speed == 85), "1×" to (prefs.speed == 100), "1.15×" to (prefs.speed == 115)) {
-            chat.configure(prefs.copy(speed = rates[it]))
+        if (chat.access?.debug == true) {
+            Label("Cloud voice")
+            Label("Playback language and speed apply to the next spoken reply.", color = Soft)
+            val languages = listOf("auto", "en-IN", "hi-IN")
+            Choices("Auto" to (prefs.language == "auto"), "English" to (prefs.language == "en-IN"),
+                "हिन्दी" to (prefs.language == "hi-IN")) {
+                chat.configure(prefs.copy(language = languages[it]))
+            }
+            val rates = listOf(85, 100, 115)
+            Choices("0.85×" to (prefs.speed == 85), "1×" to (prefs.speed == 100), "1.15×" to (prefs.speed == 115)) {
+                chat.configure(prefs.copy(speed = rates[it]))
+            }
         }
         CheckInPanel()
         Label("Privacy")
-        Label("Choose a reply provider in the top bar. Cloud access starts off. Voice ends when you leave Loomix.", color = Soft)
+        Label(if (chat.access?.debug == true)
+            "Choose a reply provider in the top bar. Cloud access starts off. Voice ends when you leave Loomix."
+            else "This build can only generate on this phone. Manage your Qwen files in the top bar.", color = Soft)
         Action("Disconnect providers") { chat.disable(); close() }
     }
 }

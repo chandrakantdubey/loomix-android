@@ -8,9 +8,11 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-enum class ModelPack(val label: String, val bytes: Long) {
-    Small("Qwen 0.5B", 491400032),
-    Large("Qwen 1.5B", 1117320736);
+enum class ModelPack(val label: String, val bytes: Long, internal val checksum: String) {
+    Small("Qwen 0.5B", 491400032,
+        "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"),
+    Large("Qwen 1.5B", 1117320736,
+        "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e");
 
     fun file(directory: File) = File(directory, "${name.lowercase()}.gguf")
 }
