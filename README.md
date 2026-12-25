@@ -24,6 +24,8 @@ Local models use the active note. Cloud providers receive it only after you sele
 
 A synthetic question on a Moto G85 5G running Android 16 received a direct Sarvam 105B text reply.
 
+**Settings → One-time check-in** schedules one general notification. Choose a delay and set quiet hours before scheduling. The notification contains no conversation details. Quiet hours default to 10 pm–8 am local time. Delivery depends on Android background scheduling. A check-in that falls in quiet hours or arrives at least 30 minutes late is skipped. You can cancel it from Settings.
+
 ## Build and test
 
 Use JDK 17, Android SDK Platform 35, Build Tools 34.0.0, platform tools, NDK 26.1.10909125, CMake 3.22.1 and Python 3.10 or newer. Set `ANDROID_HOME` to the SDK directory and put `adb` on your path. Run these commands from the repository root. The first Gradle run downloads dependencies including the checksum-pinned llama.cpp b6100 source. Tests use synthetic inputs and need no credentials.

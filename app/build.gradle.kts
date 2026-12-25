@@ -37,6 +37,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.work)
     implementation(libs.room)
     kapt(libs.room.compiler)
     implementation(libs.preferences)

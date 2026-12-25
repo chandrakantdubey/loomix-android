@@ -50,7 +50,7 @@ internal class Settings(private val context: Context) {
 }
 
 @Composable
-private fun Choices(vararg labels: Pair<String, Boolean>, select: (Int) -> Unit) {
+internal fun Choices(vararg labels: Pair<String, Boolean>, select: (Int) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         labels.forEachIndexed { index, (label, selected) ->
             Action(label, primary = selected) { select(index) }
@@ -83,6 +83,7 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, close: () 
         Choices("0.85×" to (prefs.speed == 85), "1×" to (prefs.speed == 100), "1.15×" to (prefs.speed == 115)) {
             chat.configure(prefs.copy(speed = rates[it]))
         }
+        CheckInPanel()
         Label("Privacy")
         Label("Choose a reply provider in the top bar. Cloud access starts off. Voice ends when you leave Loomix.", color = Soft)
         Action("Disconnect providers") { chat.disable(); close() }
