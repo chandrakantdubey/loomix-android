@@ -37,6 +37,7 @@ fun Character(
     state: ConversationState,
     modifier: Modifier = Modifier,
     lookingDown: Boolean = false,
+    voice: VoiceState = VoiceState(),
 ) {
     val idle = rememberInfiniteTransition(label = "Hover")
     val phase by idle.animateFloat(
@@ -81,7 +82,7 @@ fun Character(
                 translate(top = 5f * breath + 2f * nod) {
                     drawBody(t, turn)
                     rotate(turn - 10f * tilt + nod * 3f, Offset(160f, 180f)) {
-                        drawHead(turn, blink, tilt, attention, mouth, lips)
+                        drawHead(turn, blink, tilt, attention, if (voice.active) voice.amplitude else mouth, lips)
                     }
                 }
             }

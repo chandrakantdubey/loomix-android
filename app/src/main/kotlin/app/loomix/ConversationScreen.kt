@@ -1,6 +1,9 @@
 package app.loomix
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -32,6 +35,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun ConversationScreen(conversation: Conversation) {
     val state by conversation.state.collectAsStateWithLifecycle()
+    val voice by conversation.voice.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val cloud = conversation.generator as? Sarvam
+        if (allowed && cloud != null) conversation.voice.start(context, SarvamSpeech(cloud))
+        else conversation.voiceError("Microphone unavailable. You can still type.")
+    }
     var panel by remember { mutableStateOf<PanelType?>(null) }
     var expanded by remember { mutableStateOf(true) }
     val focus = LocalFocusManager.current
@@ -60,8 +70,9 @@ fun ConversationScreen(conversation: Conversation) {
                         Character(
                             state, Modifier.weight(1f, fill = false).size(362.dp),
                             lookingDown = panel != null || state.draft.isNotEmpty(),
+                            voice = voice,
                         )
-                        AnimatedVisibility(!small && !state.pending && state.turns.isEmpty()) {
+                        AnimatedVisibility(!small && !state.pending && !voice.active && state.turns.isEmpty()) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Label("What’s on your mind?", Modifier.padding(top = 12.dp),
                                     size = 27, bold = true, center = true)
@@ -84,7 +95,11 @@ fun ConversationScreen(conversation: Conversation) {
                         label = "Conversation workspace",
                     ) { current ->
                         if (current != null) {
-                            ConversationPanel(current, state, conversation) { open(null) }
+                            ConversationPanel(current, state, conversation, startVoice = {
+                                open(null)
+                                expanded = true
+                                mic.launch(android.Manifest.permission.RECORD_AUDIO)
+                            }) { open(null) }
                         } else {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.weight(1f, fill = false)) {
@@ -93,10 +108,25 @@ fun ConversationScreen(conversation: Conversation) {
                                             { open(PanelType.Name) })
                                     }
                                 }
-                                AnimatedVisibility(!showThread && !compact && !state.pending) {
+                                AnimatedVisibility(!showThread && !compact && !state.pending && !voice.active) {
                                     Starters(::open)
                                 }
                                 state.error?.let { Label(it, Modifier.live().padding(8.dp), Apricot) }
+                                if (state.direct) {
+                                    Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (voice.active) {
+                                            Label(voice.phase.caption, Modifier.weight(1f).live(), Mint, size = 14)
+                                            Action(if (voice.phase == VoicePhase.Muted) "Resume" else "Mute",
+                                                onClick = conversation.voice::mute)
+                                            Action("End") { conversation.voice.end() }
+                                        } else {
+                                            Action("Talk", icon = Icons.Rounded.Call, enabled = !state.pending) {
+                                                open(PanelType.Voice)
+                                            }
+                                        }
+                                    }
+                                }
                                 Composer(state, conversation, { open(PanelType.Cloud) }) {
                                     focus.clearFocus()
                                     expanded = true

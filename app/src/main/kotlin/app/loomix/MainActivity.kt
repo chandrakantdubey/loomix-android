@@ -23,6 +23,11 @@ class CompanionModel(app: Application) : AndroidViewModel(app) {
 class MainActivity : ComponentActivity() {
     private val model: CompanionModel by viewModels()
 
+    override fun onPause() {
+        model.conversation.voice.end()
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)

@@ -1,0 +1,226 @@
+package app.loomix
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.media.*
+import android.media.audiofx.AcousticEchoCanceler
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class VoicePhase(val caption: String) {
+    Off(""), Starting("Starting…"), Listening("Listening"), Hearing("Hearing you"),
+    Finalizing("Transcribing…"), Thinking("Thinking…"), Preparing("Preparing speech…"),
+    Speaking("Speaking"), Muted("Microphone muted"),
+}
+
+data class VoiceState(val phase: VoicePhase = VoicePhase.Off, val amplitude: Float = 0f) {
+    val active get() = phase != VoicePhase.Off
+}
+
+class VoiceSession(private val scope: CoroutineScope, private val chat: Conversation) {
+    private val status = MutableStateFlow(VoiceState())
+    val state = status.asStateFlow()
+    private var capture: Job? = null
+    private var turn: Job? = null
+    private var speaker: AudioTrack? = null
+    private var generation = 0L
+    private var muted = false
+    private val detector = TurnDetector()
+    private val attributes by lazy {
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+    }
+
+    private fun phase(value: VoicePhase) { status.value = VoiceState(value) }
+
+    fun interrupt() {
+        generation++
+        turn?.cancel()
+        turn = null
+        speaker?.run {
+            runCatching {
+                pause()
+                flush()
+            }
+        }
+        speaker = null
+        if (state.value.active && !muted) phase(VoicePhase.Listening)
+    }
+
+    fun mute() {
+        if (!state.value.active) return
+        muted = !muted
+        interrupt()
+        detector.reset()
+        phase(if (muted) VoicePhase.Muted else VoicePhase.Listening)
+    }
+
+    fun end(error: String? = null) {
+        interrupt()
+        capture?.cancel()
+        capture = null
+        detector.reset()
+        muted = false
+        phase(VoicePhase.Off)
+        if (error != null) chat.voiceError(error)
+    }
+
+    fun start(context: Context, speech: Speech) {
+        if (state.value.active || chat.state.value.pending) return
+        val manager = context.applicationContext.getSystemService(AudioManager::class.java)
+        phase(VoicePhase.Starting)
+        capture = scope.launch {
+            val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(attributes)
+                .setOnAudioFocusChangeListener { if (it < 0) end("Audio focus changed. Tap Talk to resume.") }
+                .build()
+            val routes = object : AudioDeviceCallback() {
+                private var initial = true
+                override fun onAudioDevicesAdded(devices: Array<out AudioDeviceInfo>) {
+                    if (!initial) end("Audio route changed. Tap Talk to resume.")
+                    initial = false
+                }
+                override fun onAudioDevicesRemoved(devices: Array<out AudioDeviceInfo>) {
+                    end("Audio route changed. Tap Talk to resume.")
+                }
+            }
+            try {
+                check(manager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+                manager.registerAudioDeviceCallback(routes, Handler(Looper.getMainLooper()))
+                record(manager, speech)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                end("Voice stopped. Check your microphone and audio route.")
+            } finally {
+                manager.unregisterAudioDeviceCallback(routes)
+                manager.abandonAudioFocusRequest(focus)
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission") // Talk requests RECORD_AUDIO before starting a session.
+    private suspend fun record(manager: AudioManager, speech: Speech) {
+        val mono = AudioFormat.CHANNEL_IN_MONO
+        val pcm = AudioFormat.ENCODING_PCM_16BIT
+        val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000, mono, pcm,
+            maxOf(AudioRecord.getMinBufferSize(16000, mono, pcm), FRAME * 24))
+        var echo: AcousticEchoCanceler? = null
+        try {
+            if (AcousticEchoCanceler.isAvailable()) {
+                echo = AcousticEchoCanceler.create(mic.audioSessionId)
+                echo?.enabled = true
+            }
+            val frame = ShortArray(FRAME)
+            var running = false
+            var ticks = 0
+            while (currentCoroutineContext().isActive) {
+                if (muted) {
+                    if (running) mic.stop()
+                    running = false
+                    delay(50)
+                    continue
+                }
+                if (!running) {
+                    mic.startRecording()
+                    check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                    running = true
+                    phase(VoicePhase.Listening)
+                }
+                if (ticks++ % 10 == 0) {
+                    check(!manager.isMicrophoneMute)
+                    if (Build.VERSION.SDK_INT >= 29) check(mic.activeRecordingConfiguration?.isClientSilenced != true)
+                }
+                val n = withContext(Dispatchers.IO) {
+                    mic.read(frame, 0, FRAME, AudioRecord.READ_BLOCKING)
+                }
+                check(n == FRAME)
+                if (muted) continue
+                val clip = detector.accept(frame, speaker != null) {
+                    interrupt()
+                    chat.cancelText()
+                    phase(VoicePhase.Hearing)
+                }
+                if (clip != null) process(clip, speech)
+            }
+        } finally {
+            echo?.release()
+            mic.release()
+        }
+    }
+
+    private fun process(clip: ShortArray, speech: Speech) {
+        val id = ++generation
+        turn = scope.launch {
+            try {
+                phase(VoicePhase.Finalizing)
+                val text = speech.transcribe(clip)
+                ensureActive()
+                if (text.isBlank() || id != generation) return@launch
+                phase(VoicePhase.Thinking)
+                val reply = chat.voiceReply(text)
+                ensureActive()
+                for (part in speechSegments(reply)) {
+                    phase(VoicePhase.Preparing)
+                    val lang = when {
+                        part.any { it in '\u0900'..'\u097F' } -> "hi-IN"
+                        else -> "en-IN"
+                    }
+                    val bytes = speech.synthesize(part, lang, 1.0)
+                    ensureActive()
+                    if (id != generation) return@launch
+                    play(bytes)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (id == generation) end((e as? ReplyFailure)?.detail ?: "Voice unavailable. You can still type.")
+            } finally {
+                clip.fill(0)
+                if (id == generation) phase(VoicePhase.Listening)
+            }
+        }
+    }
+
+    private suspend fun play(bytes: ByteArray) {
+        val pcm = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val track = AudioTrack.Builder().setAudioAttributes(attributes)
+            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setSampleRate(16000).build())
+            .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(8192).build()
+        speaker = track
+        try {
+            var written = 0
+            track.play()
+            val window = ShortArray(FRAME)
+            withTimeoutOrNull(5000L + pcm.limit() / 16) {
+                while (isActive) {
+                    if (written < bytes.size) {
+                        val result = track.write(bytes, written, minOf(2048, bytes.size - written),
+                            AudioTrack.WRITE_NON_BLOCKING)
+                        check(result >= 0)
+                        written += result
+                    }
+                    val position = track.playbackHeadPosition
+                    if (position >= pcm.limit()) break
+                    if (position + FRAME <= pcm.limit()) {
+                        pcm.position(position)
+                        pcm.get(window)
+                        status.value = VoiceState(VoicePhase.Speaking, (level(window) / 5500f).coerceAtMost(1f))
+                    }
+                    delay(16)
+                }
+            } ?: throw ReplyFailure("Playback stalled. Tap Talk to resume.")
+        } finally {
+            if (speaker === track) speaker = null
+            track.release()
+            bytes.fill(0)
+        }
+    }
+}

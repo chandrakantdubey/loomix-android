@@ -1,0 +1,65 @@
+package app.loomix
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Base64
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+interface Speech {
+    suspend fun transcribe(audio: ShortArray): String
+    suspend fun synthesize(text: String, language: String, speed: Double): ByteArray
+}
+
+internal fun speechSegments(reply: String) = sequence {
+    var remaining = reply.trim()
+    while (remaining.isNotEmpty()) {
+        val limit = minOf(remaining.length, 400)
+        val cut = if (limit == remaining.length) limit else {
+            val end = remaining.take(limit)
+            val pause = end.indexOfAny(charArrayOf('.', '?', '!', '।', '\n'), 50)
+            when {
+                pause >= 0 -> pause + 1
+                end.lastIndexOf(' ') > 0 -> end.lastIndexOf(' ')
+                end.last().isHighSurrogate() -> limit - 1
+                else -> limit
+            }
+        }
+        yield(remaining.take(cut))
+        remaining = remaining.drop(cut).trimStart()
+    }
+}
+
+class SarvamSpeech(private val api: Sarvam) : Speech {
+    override suspend fun transcribe(audio: ShortArray): String {
+        val request = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", "turn.wav", wave(audio).toRequestBody("audio/wav".toMediaType()))
+            .addFormDataPart("model", "saaras:v4")
+            .addFormDataPart("mode", "codemix")
+            .addFormDataPart("language_code", "unknown")
+            .build()
+        return api.post("speech-to-text", request).optString("transcript").trim()
+    }
+
+    override suspend fun synthesize(text: String, language: String, speed: Double): ByteArray {
+        val json = JSONObject().put("text", text).put("language_code", language)
+            .put("model", "bulbul:v4-flash").put("speaker", "simran_en_customer")
+            .put("speech_sample_rate", 16000).put("output_audio_codec", "linear16")
+            .put("pace", speed)
+        val audio = api.post("text-to-speech", json.jsonBody()).optJSONArray("audios")
+            ?.optString(0)?.takeIf { it.isNotBlank() } ?: throw ReplyFailure("No audio returned.")
+        return Base64.getDecoder().decode(audio)
+    }
+}
+
+internal fun wave(samples: ShortArray): ByteArray {
+    val bytes = samples.size * 2
+    val buffer = ByteBuffer.allocate(bytes + 44).order(ByteOrder.LITTLE_ENDIAN)
+    buffer.put("RIFF".toByteArray()).putInt(bytes + 36).put("WAVEfmt ".toByteArray())
+    buffer.putInt(16).putShort(1).putShort(1).putInt(16000).putInt(32000)
+    buffer.putShort(2).putShort(16).put("data".toByteArray()).putInt(bytes)
+    buffer.asShortBuffer().put(samples)
+    return buffer.array()
+}

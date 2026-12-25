@@ -4,13 +4,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 
-internal enum class PanelType { Name, Cloud, Plan, Compare }
+internal enum class PanelType { Name, Cloud, Plan, Compare, Voice }
 
 @Composable
 internal fun ConversationPanel(
-    panel: PanelType, state: ConversationState, conversation: Conversation, close: () -> Unit,
+    panel: PanelType, state: ConversationState, conversation: Conversation,
+    startVoice: () -> Unit, close: () -> Unit,
 ) {
     when (panel) {
+        PanelType.Voice -> Panel("Talk with your companion", close) {
+            Label("While you’re here, speech clips go to Saaras, text goes to Sarvam 105B and replies go to Bulbul for playback. Voice uses your Sarvam credits.")
+            Label("Speak over a reply to interrupt. Mute pauses the microphone. Leaving the app ends the session.", color = Soft)
+            Action("Start cloud voice", Modifier.fillMaxWidth(), primary = true, onClick = startVoice)
+        }
         PanelType.Name -> Panel("What should I answer to?", close) {
             var name by remember { mutableStateOf(state.name) }
             Label("I’m an AI companion. You can rename me anytime this session.", color = Soft)

@@ -10,7 +10,7 @@ That sentence captures the problem behind Loomix. You might want to remember how
 
 You can name the character, change its name and draft a message with cloud access off. Enabling cloud replies lets you send a message and stop waiting for a response. An interrupted or failed turn leaves the draft available for editing.
 
-The character tilts its head while waiting for a reply. Its greeting and text replies have a short, silent facial animation. Tap the character to replay the expression without sending a message.
+The character tilts its head while waiting for a reply. Text replies have a short, silent facial animation. During audio playback the mouth follows the playback position and signal level.
 
 Use **Make a plan** or **Compare options** to add details to your draft. The panels work with cloud replies off. After a reply, tap **Minimize** to keep the latest answer in view and bring the panels back. Tap **Conversation** to read the full exchange.
 
@@ -46,6 +46,12 @@ python3 tools/provision.py --env /path/to/.env --persona /path/to/companion.txt
 ```
 
 Tap **Cloud off → Connect directly**. The app can now reach Sarvam over HTTPS without USB. Provisioning encrypts the key with the phone's public key before transfer. The private key stays in Android Keystore. The companion instructions are copied to app-private storage and sent with each request. Use only a personal key on a trusted debug device. A debugger can access the decrypted key while the app uses it. Choose **Remove key from phone** in the cloud panel to remove the installed credential.
+
+### Voice on a personal phone
+
+Connect directly, tap **Talk**, review what gets sent and choose **Start cloud voice**. Grant microphone access for this session. The phone detects speech locally, then sends each finished utterance (up to 25 seconds) to Saaras v4. The transcript and reply appear together after generation. Bulbul v4 Flash reads the reply in short segments. This build uses completed audio clips and supports automatic turns. It does not provide partial transcripts.
+
+Speak over playback to interrupt. **Mute** stops capture and cancels the current voice turn. **End** or leaving the activity stops the session. A headset can help with speaker echo. The audio path has been checked with synthetic English and Hindi clips. Interruption and echo behavior on physical audio routes still need verification.
 
 ### USB gateway
 

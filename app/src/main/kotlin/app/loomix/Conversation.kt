@@ -40,6 +40,20 @@ class Conversation(
     internal var generator: Generator? = null
         private set
     private var request: Job? = null
+    val voice = VoiceSession(scope, this)
+
+    fun voiceError(message: String) {
+        current.value = current.value.copy(error = message)
+    }
+
+    internal suspend fun voiceReply(question: String): String {
+        val provider = generator ?: throw ReplyFailure("Choose a reply provider.")
+        val old = current.value
+        val reply = provider.reply(old.name, old.turns.takeLast(3), question.take(1200))
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        current.value = current.value.copy(turns = old.turns + Turn(question.take(1200), reply), error = null)
+        return reply
+    }
 
     fun rename(name: String) {
         if (name.length <= 32) current.value = current.value.copy(name = name.trim())
@@ -80,6 +94,11 @@ class Conversation(
     }
 
     fun stop() {
+        voice.end()
+        cancelText()
+    }
+
+    internal fun cancelText() {
         request?.cancel()
         request = null
         current.value = current.value.copy(pending = false)
@@ -90,6 +109,7 @@ class Conversation(
         val old = current.value
         val question = old.draft.trim()
         if (old.pending || question.isEmpty()) return
+        voice.interrupt()
         current.value = old.copy(pending = true, error = null)
         request = scope.launch {
             try {
