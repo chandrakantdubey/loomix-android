@@ -4,14 +4,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 
-internal enum class PanelType { Name, Cloud, Plan, Compare, Voice, Settings, Topics, Reply, Resume }
+internal enum class PanelType { Name, Cloud, Workspace, Plan, Compare, Voice, Settings, Topics, Reply, Resume }
 
 @Composable
 internal fun ConversationPanel(
     panel: PanelType, state: ConversationState, conversation: Conversation,
-    startVoice: () -> Unit, close: () -> Unit,
+    startVoice: () -> Unit, open: (PanelType) -> Unit, close: () -> Unit,
 ) {
     when (panel) {
+        PanelType.Workspace -> Panel("Workspace", close) {
+            Label(state.topic.title, color = Mint, bold = true)
+            if (state.turns.isNotEmpty()) {
+                Action("Work with the latest reply", Modifier.fillMaxWidth(), enabled = !state.pending) {
+                    open(PanelType.Reply)
+                }
+            }
+            Action("Make a plan", Modifier.fillMaxWidth()) { open(PanelType.Plan) }
+            Action("Compare options", Modifier.fillMaxWidth()) { open(PanelType.Compare) }
+            Label("Add details to a draft, then review it before sending.", color = Soft)
+        }
         PanelType.Resume -> Panel("Pick up where you left off", close) {
             val item = state.topic
             Label(item.title, color = Mint, bold = true)
@@ -33,7 +44,16 @@ internal fun ConversationPanel(
         PanelType.Voice -> Panel("Talk with your companion", close) {
             Label("While you’re here, speech clips go to Saaras, text goes to Sarvam 105B and replies go to Bulbul for playback. Voice uses your Sarvam credits.")
             Label("Speak over a reply to interrupt. Mute pauses the microphone. Leaving the app ends the session.", color = Soft)
-            Action("Start cloud voice", Modifier.fillMaxWidth(), primary = true, onClick = startVoice)
+            if (state.direct) {
+                Label("Your companion’s name and up to three recent exchanges go with each message.", color = Soft)
+                if (state.shareNote) Label("Your saved note is included.", color = Apricot)
+                Action("Start cloud voice", Modifier.fillMaxWidth(), primary = true, onClick = startVoice)
+            } else {
+                Label(if (conversation.access?.available() == true)
+                    "Choose Connect directly in reply settings, then tap the microphone again."
+                    else "Voice needs a personal Sarvam key on this phone. Follow the USB setup in the README.")
+                Action("Reply settings", Modifier.fillMaxWidth()) { open(PanelType.Cloud) }
+            }
         }
         PanelType.Name -> Panel("What should I answer to?", close) {
             var name by remember { mutableStateOf(state.name) }
@@ -47,6 +67,13 @@ internal fun ConversationPanel(
             Action("Save name", Modifier.fillMaxWidth(), primary = true) {
                 conversation.rename(name, sound)
                 close()
+            }
+            if (state.name.isBlank() && !state.preferences.skipNaming) {
+                Action("Skip for now", Modifier.fillMaxWidth()) {
+                    conversation.configure(state.preferences.copy(skipNaming = true))
+                    close()
+                }
+                Label("Tap Loomix at the top to choose a name later.", color = Soft)
             }
         }
         PanelType.Cloud -> Panel("Reply settings", close) {

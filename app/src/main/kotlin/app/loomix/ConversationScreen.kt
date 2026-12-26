@@ -22,7 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -66,32 +70,36 @@ fun ConversationScreen(conversation: Conversation) {
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Header(state.assisted, state.local, { open(PanelType.Settings) }) { open(if (panel == PanelType.Cloud) null else PanelType.Cloud) }
-            if (panel == null) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CircleShape)
+            Header(state, { open(PanelType.Name) }, { open(PanelType.Settings) }) {
+                open(if (panel == PanelType.Cloud) null else PanelType.Cloud)
+            }
+            if (panel == null && (state.topic.title != "Home" || state.saving || state.shareNote)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .clickable(role = Role.Button) { open(PanelType.Topics) }
                     .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Glyph(Icons.AutoMirrored.Rounded.List, Mint)
-                    Label(state.topic.title, Modifier.weight(1f).padding(start = 10.dp), lines = 1, bold = true)
-                    Label(when {
-                        state.saving -> "Saving…"
-                        state.shareNote -> "Note shared"
-                        else -> "Topics & memory"
-                    }, color = if (state.shareNote) Apricot else Soft, size = 14)
+                    Label(state.topic.title, Modifier.weight(1f).padding(start = 10.dp), lines = 1)
+                    if (state.saving) Label("Saving…", color = Soft, size = 14)
+                    if (state.shareNote) Label("Note shared", color = Apricot, size = 14)
                     Glyph(Icons.Rounded.KeyboardArrowDown, Soft)
                 }
             }
             BoxWithConstraints(Modifier.weight(1f).padding(bottom = 14.dp)) {
                 val compact = maxHeight < 480.dp
-                val panelHeight = maxHeight * if (compact) .95f else .79f
+                val panelHeight = maxHeight * when {
+                    compact -> 1f
+                    panel == null -> .68f
+                    else -> .79f
+                }
                 val small = panel != null || showThread || compact
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Column(Modifier.weight(1f).fillMaxWidth(),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        val frame = Modifier.weight(1f, fill = false).size(440.dp)
-                        val down = panel != null || state.draft.isNotEmpty()
+                        val frame = Modifier.weight(1f, fill = false).fillMaxWidth().height(600.dp)
+                        val down = panel != null || state.draft.isNotEmpty() || showThread
                         val prefs = state.preferences
+                        val offerName = state.name.isBlank() && !prefs.skipNaming
                         if (prefs.portrait) Portrait(state, voice, down, prefs.still, frame)
                         else Character(state, frame, down, voice, prefs.still)
                         AnimatedVisibility(!small && !state.pending && !voice.active && state.turns.isEmpty()) {
@@ -102,10 +110,10 @@ fun ConversationScreen(conversation: Conversation) {
                                     }
                                     Action("Something else") { open(PanelType.Topics) }
                                 } else {
-                                    Label("What’s on your mind?", Modifier.padding(top = 12.dp),
-                                        size = 27, bold = true, center = true)
+                                    Label(if (offerName) "What will you call me?" else "What’s on your mind?",
+                                        Modifier.padding(top = 8.dp), size = 24, bold = true, center = true)
                                 }
-                                Rename(state.name) { open(PanelType.Name) }
+                                if (offerName) Rename("") { open(PanelType.Name) }
                             }
                         }
                         if (state.pending && panel == null) {
@@ -126,9 +134,9 @@ fun ConversationScreen(conversation: Conversation) {
                         if (current != null) {
                             ConversationPanel(current, state, conversation, startVoice = {
                                 open(null)
-                                expanded = true
+                                expanded = false
                                 mic.launch(android.Manifest.permission.RECORD_AUDIO)
-                            }) { open(null) }
+                            }, open = ::open) { open(null) }
                         } else {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.weight(1f, fill = false)) {
@@ -137,28 +145,21 @@ fun ConversationScreen(conversation: Conversation) {
                                             { open(PanelType.Name) }, { open(PanelType.Reply) })
                                     }
                                 }
-                                AnimatedVisibility(!showThread && !compact && !state.pending && !voice.active) {
-                                    Starters(::open)
-                                }
                                 state.error?.let { Label(it, Modifier.live().padding(8.dp), Apricot) }
                                 if (voice.caption.isNotBlank()) {
                                     Label(voice.caption, Modifier.fillMaxWidth().padding(vertical = 8.dp).live(),
                                         color = Bright, size = if (state.preferences.largerText) 21 else 17, lines = 3)
                                 }
-                                if (state.direct) {
+                                if (voice.active) {
                                     Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (voice.active) {
-                                            Label(voice.phase.caption, Modifier.weight(1f).live(), Mint, size = 14)
-                                            Action(if (voice.phase == VoicePhase.Muted) "Resume" else "Mute",
-                                                onClick = conversation.voice::mute)
-                                            Action("End") { conversation.voice.end() }
-                                        } else {
-                                            Action("Talk", icon = Icons.Rounded.Call, enabled = !state.pending) {
-                                                open(PanelType.Voice)
-                                            }
-                                        }
+                                        Label(voice.phase.caption, Modifier.weight(1f).live(), Mint, size = 14)
+                                        Action(if (voice.phase == VoicePhase.Muted) "Resume" else "Mute",
+                                            onClick = conversation.voice::mute)
+                                        Action("End") { conversation.voice.end() }
                                     }
+                                } else if (!state.pending) {
+                                    CompanionActions(conversation.access?.debug == true, compact, ::open)
                                 }
                                 Composer(state, conversation, { open(PanelType.Cloud) }) {
                                     focus.clearFocus()
@@ -175,26 +176,36 @@ fun ConversationScreen(conversation: Conversation) {
 }
 
 @Composable
-private fun Header(assisted: Boolean, model: ModelPack?, settings: () -> Unit, cloud: () -> Unit) {
+private fun Header(state: ConversationState, name: () -> Unit, settings: () -> Unit, cloud: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(30.dp)) {
-            val stroke = Stroke(width = 3.4.dp.toPx(), cap = StrokeCap.Round)
-            rotate(-35f) {
-                drawArc(Mint, 40f, 280f, false, Offset(0f, size.height * .16f),
-                    size.copy(width = size.width * .68f, height = size.height * .68f), style = stroke)
-                drawArc(Lilac, 220f, 280f, false, Offset(size.width * .32f, size.height * .16f),
-                    size.copy(width = size.width * .68f, height = size.height * .68f), style = stroke)
+        Row(Modifier.weight(1f).heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = "Name your companion", onClick = name),
+            verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(25.dp)) {
+                val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                rotate(-35f) {
+                    val ring = Size(size.width * .68f, size.height * .68f)
+                    drawArc(Mint, 40f, 280f, false, Offset(0f, size.height * .16f), ring, style = stroke)
+                    drawArc(Lilac, 220f, 280f, false, Offset(size.width * .32f, size.height * .16f), ring, style = stroke)
+                }
             }
+            Label(state.name.ifBlank { "Loomix" }, Modifier.padding(horizontal = 9.dp), size = 20,
+                bold = true, lines = 1)
         }
-        if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.35f) {
-            Spacer(Modifier.weight(1f))
-        } else {
-            Label("Loomix", Modifier.weight(1f).padding(start = 8.dp), size = 20, bold = true, lines = 1)
+        Row(Modifier.heightIn(min = 48.dp).clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = "Reply settings", onClick = cloud)
+            .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val color = if (state.assisted) Mint else Soft
+            Box(Modifier.size(7.dp).background(color, CircleShape))
+            Label(when {
+                state.assisted -> "Sarvam"
+                state.local != null -> if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f)
+                    "Local" else "Local · ${state.local.label}"
+                else -> "Cloud off"
+            }, Modifier.padding(start = 7.dp), color, size = 14, lines = 1)
+            Glyph(Icons.Rounded.KeyboardArrowDown, color)
         }
-        Action(if (assisted) "Sarvam 105B" else model?.let { "Local · ${it.label}" } ?: "Cloud off",
-            icon = if (assisted) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.Lock,
-            tint = if (assisted) Mint else Soft, onClick = cloud)
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = settings)
             .semantics { contentDescription = "Settings" }, contentAlignment = Alignment.Center) {
             Glyph(Icons.Rounded.Settings, Soft)
@@ -214,15 +225,41 @@ private fun Rename(name: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Starters(open: (PanelType) -> Unit) {
-    Row(Modifier.padding(vertical = 14.dp).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Action("Make a plan", icon = Icons.Rounded.DateRange, tint = Lilac) {
-            open(PanelType.Plan)
+private fun CompanionActions(voiceAvailable: Boolean, compact: Boolean, open: (PanelType) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Shortcut("Memory", Icons.AutoMirrored.Rounded.List, compact) { open(PanelType.Topics) }
+        if (voiceAvailable) {
+            val cyan = Color(0xFF92E6F9)
+            Canvas(Modifier.size(if (compact) 54.dp else 86.dp).clip(CircleShape)
+                .clickable(role = Role.Button) { open(PanelType.Voice) }
+                .semantics { contentDescription = "Talk" }) {
+                val radius = size.minDimension / 2
+                drawCircle(Brush.radialGradient(listOf(cyan.copy(alpha = .55f), Color.Transparent)))
+                drawCircle(cyan.copy(alpha = .25f), radius * .87f, style = Stroke(1.dp.toPx()))
+                drawCircle(Brush.linearGradient(listOf(cyan, Mint)), radius * .73f)
+                val unit = size.width / 86
+                val stroke = Stroke(width = 2.4f * unit, cap = StrokeCap.Round)
+                drawRoundRect(Night, center - Offset(5f, 14f) * unit, Size(10f, 19f) * unit,
+                    CornerRadius(5f * unit))
+                drawArc(Night, 0f, 180f, false, center - Offset(10f, 10f) * unit,
+                    Size(20f, 19f) * unit, style = stroke)
+                drawLine(Night, center + Offset(0f, 9f) * unit, center + Offset(0f, 14f) * unit,
+                    stroke.width, StrokeCap.Round)
+            }
         }
-        Action("Compare options", icon = Icons.AutoMirrored.Rounded.List, tint = Apricot) {
-            open(PanelType.Compare)
-        }
+        Shortcut("Workspace", Icons.Rounded.DateRange, compact) { open(PanelType.Workspace) }
+    }
+}
+
+@Composable
+private fun RowScope.Shortcut(title: String, icon: ImageVector, compact: Boolean, action: () -> Unit) {
+    Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(20.dp))
+        .clickable(role = Role.Button, onClick = action)
+        .semantics { if (compact) contentDescription = title }.padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Glyph(icon, Bright, Modifier.size(24.dp))
+        if (!compact) Label(title, Modifier.padding(top = 4.dp), Soft, size = 14, center = true, lines = 2)
     }
 }
 
@@ -293,10 +330,6 @@ private fun Composer(
                 }
             }
         }
-    }
-    if (!state.assisted && state.local == null) {
-        Label("Drafts stay on this phone until you send.", Modifier.padding(top = 9.dp),
-            Soft, size = 13, center = true)
     }
 }
 

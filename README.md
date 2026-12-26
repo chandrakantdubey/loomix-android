@@ -7,23 +7,25 @@ Loomix is a local-first Android companion. Choose a name, keep a note for someth
 | Personal debug | On-device Qwen text, optional Sarvam text over HTTPS or a USB gateway, and opt-in direct Sarvam speech |
 | Unsigned release | On-device Qwen text after model import, naming, local notes and offline drafting. Internet and microphone permissions are absent. |
 
-The current character is a real-time 3D mesh with facial movement. Voice uses complete utterances and short playback segments. Raw conversations do not survive process death. See [verification and limitations](docs/verification.md) and [privacy and security](SECURITY.md).
+The companion assembles from small 3D cells that follow a moving face, neck and shoulders. Voice uses complete utterances and short playback segments. Raw conversations do not survive process death. See [verification and limitations](docs/verification.md) and [privacy and security](SECURITY.md).
 
 ## What works in this build
 
-You can name the character, change its name and draft a message with cloud access off. Enabling cloud replies lets you send a message and stop waiting for a response. An interrupted or failed turn leaves the draft available for editing.
+Tap **Name your companion** or the top-left name to name or rename the companion. **Skip for now** dismisses the invitation. You can draft a message with cloud access off. Enabling cloud replies lets you send a message and stop waiting for a response. An interrupted or failed turn leaves the draft available for editing.
 
 The name panel also accepts a pronunciation in personal builds. It replaces whole occurrences of the name in text sent to Bulbul for speech. The displayed transcript keeps the original spelling.
 
-Open **Settings** in the top bar to choose the 3D hologram or robot, pause character movement, enlarge conversation text or adjust cloud speech speed and playback language. These preferences persist on this phone. The OpenGL ES portrait uses an adapted [CC0 MakeHuman mesh and expression targets](https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/LICENSE.ASSETS.md). The robot is also the fallback if the portrait cannot load.
+Open **Settings** to choose the humanoid or robot, adjust surface detail, pause movement, enlarge conversation text or adjust cloud speech speed and playback language. These preferences persist on this phone. The OpenGL ES portrait uses an adapted [CC0 MakeHuman mesh and expression targets](https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/LICENSE.ASSETS.md). The robot is also the fallback if the portrait cannot load.
 
-The character tilts its head while waiting for a reply. Text replies have a short, silent facial animation. During audio playback the mouth follows the playback position and signal level.
+Tap the humanoid to direct its gaze. Drag to rotate the view, pinch to zoom and double-tap to reset. The character looks toward open panels and tilts its head when thinking. The humanoid’s jaw follows playback position and audio level.
 
-Use **Make a plan** or **Compare options** to add details to your draft. The panels work with cloud replies off. After a reply, tap **Minimize** to keep the latest answer in view and bring the panels back. Tap **Conversation** to read the full exchange.
+**Surface detail** defaults to Auto. On OpenGL ES 3 it starts with 12,288 cells and reduces detail on slow frames. Low, Medium and High request 4,096, 12,288 and 24,576 cells respectively. Low-memory devices, battery saver, elevated thermal status and local generation can limit detail to Low. Smooth keeps the face and its movements without the cells. This is also the OpenGL ES 2 path. To rebuild the cell attachments from the bundled mesh, run `python3 tools/bake_cells.py`.
+
+Open **Workspace** and choose **Make a plan** or **Compare options** to add details to your draft. The panels work with cloud replies off. After a reply, tap **Minimize** to keep the latest answer in view and give the character more space. Tap **Conversation** to read the full exchange.
 
 A numbered or bulleted list with 2–12 short items can open as **Review plan**. Check off steps, edit wording or undo the last change. Highlight a sentence and add it to your draft for a follow-up. These edits remain temporary until you add them to the draft. Opening a reply panel ends active voice. Links in model output are unverified and open in the browser only when you choose.
 
-Open **Topics & memory** to create a topic, switch back, save or correct one note per topic, or forget it. Choose seven-day expiry or keep it until deletion. This build stores your companion’s name, topic titles, current topic and approved notes in an encrypted profile in Room. Android Keystore holds its key. Drafts and transcripts stay in memory for this session. Switching topics parks the draft and conversation and ends voice. Deleting a topic drops that topic’s draft and conversation.
+Open **Memory** to create a topic, switch back, save or correct one note per topic, or forget it. Choose seven-day expiry or keep it until deletion. This build stores your companion’s name, topic titles, current topic and approved notes in an encrypted profile in Room. Android Keystore holds its key. Drafts and transcripts stay in memory for this session. Switching topics parks the draft and conversation and ends voice. Deleting a topic drops that topic’s draft and conversation.
 
 After a restart, **Resume from your note** previews the active note before adding it to your draft. You can start a note from the latest question or answer, edit up to 400 characters and review it before saving. Adding a note to a draft includes it in the message you choose to send.
 
@@ -44,7 +46,7 @@ python3 -m unittest discover -s gateway -v
 
 For an unsigned, device-only release APK use `./gradlew :app:assembleRelease`. The release manifest omits internet and microphone permissions. It needs your signing configuration before distribution.
 
-Connect an ARM64 phone running Android 8.0 or newer over USB. Enable USB debugging and approve the computer on the phone. Check that one device is listed as `device`.
+Connect a phone running Android 8.0 or newer over USB. The APKs include ARM64, ARMv7 and x86-64 libraries. Enable USB debugging and approve the computer on the phone. Check that one device is listed as `device`.
 
 ```sh
 adb devices
@@ -54,7 +56,7 @@ adb shell am start -n app.loomix.debug/app.loomix.MainActivity
 
 ## On-device replies
 
-Install either or both [Qwen 0.5B](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) and [Qwen 1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) Instruct packs. These Apache 2.0 models use Q4_K_M quantization. Each copy takes about 492 MB or 1.12 GB respectively. Allow space for both the download and the private copy during phone import. Weights are separate from the APK.
+Install either or both [Qwen 0.5B](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) and [Qwen 1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) Instruct packs. These Apache 2.0 models use Q4_K_M quantization. Each copy takes about 492 MB or 1.12 GB respectively. Allow space for both the download and the private copy during phone import. Weights are separate from the APK. The larger model requires a 64-bit process. Before each request Loomix checks for low memory and leaves Android’s low-memory threshold plus 192 MiB free beyond the model size. This estimate cannot guarantee a successful allocation.
 
 ### From your phone
 
@@ -87,7 +89,7 @@ Tap **Cloud off → Connect directly**. The app can now reach Sarvam over HTTPS 
 
 ### Voice on a personal phone
 
-Connect directly, tap **Talk**, review what gets sent and choose **Start cloud voice**. Grant microphone access for this session. The phone detects speech locally, then sends each finished utterance (up to 25 seconds) to Saaras v4. The transcript and reply appear together after generation. Bulbul v4 Flash reads the reply in short segments. This build uses completed audio clips and supports automatic turns. It does not provide partial transcripts.
+Connect directly, tap the microphone, review what gets sent and choose **Start cloud voice**. Grant microphone access for this session. The phone detects speech locally, then sends each finished utterance (up to 25 seconds) to Saaras v4. The transcript and reply appear together after generation. Bulbul v4 Flash reads the reply in short segments. This build uses completed audio clips and supports automatic turns. It does not provide partial transcripts.
 
 Speak over playback to interrupt. **Mute** stops capture and cancels the current voice turn. **End** or leaving the activity stops the session. The screen shows the final transcription while the reply is generated and the current speech segment during synthesis and playback. Opening a panel ends the session so the recording controls stay visible. A headset can help with speaker echo. The audio path has been checked with synthetic English and Hindi clips. Interruption and echo behavior on physical audio routes still need verification.
 
