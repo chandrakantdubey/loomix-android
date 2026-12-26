@@ -7,7 +7,7 @@ Loomix is a local-first Android companion. Choose a name, keep a note for someth
 | Personal debug | On-device Qwen text, optional Sarvam text over HTTPS or a USB gateway, and opt-in direct Sarvam speech and workspace tools |
 | Unsigned release | On-device Qwen text after model import, naming, local notes and offline drafting. Internet and microphone permissions are absent. |
 
-The companion assembles from small 3D cells that follow a moving face, neck and shoulders. Voice uses complete utterances and short playback segments. Raw conversations do not survive process death. See [verification and limitations](docs/verification.md) and [privacy and security](SECURITY.md).
+The companion assembles from luminous cells on a near-black background. Its curved glass visor, neck and shoulders move independently. Voice uses complete utterances and short playback segments. Raw conversations do not survive process death. See [verification and limitations](docs/verification.md) and [privacy and security](SECURITY.md).
 
 ## What works in this build
 
@@ -15,11 +15,11 @@ Tap **Name your companion** or the top-left name to name or rename the companion
 
 The name panel also accepts a pronunciation in personal builds. It replaces whole occurrences of the name in text sent to Bulbul for speech. The displayed transcript keeps the original spelling.
 
-Open **Settings** to choose the humanoid or robot, adjust surface detail, pause movement, enlarge conversation text or adjust cloud speech speed and playback language. These preferences persist on this phone. The OpenGL ES portrait uses an adapted [CC0 MakeHuman mesh and expression targets](https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/LICENSE.ASSETS.md). The robot is also the fallback if the portrait cannot load.
+Open **Settings** to choose **Hologram** or **Illustrated**, adjust surface detail, pause movement, enlarge conversation text or adjust cloud speech speed and playback language. These preferences persist on this phone. The illustrated robot is also the fallback if the OpenGL ES renderer cannot load.
 
-Tap the humanoid to direct its gaze. Drag to rotate the view, pinch to zoom and double-tap to reset. The character looks toward open panels and tilts its head when thinking. The humanoid uses a 20 ms window of played audio to animate the jaw and vary lip width. These movements approximate speech without phoneme timestamps.
+Tap the hologram to direct its gaze. Drag to rotate the view, pinch to zoom and double-tap to reset. The companion looks toward open panels and tilts its head when thinking. The visor lights respond to the amplitude and brightness of the last 20 ms of played audio. They return to a resting arc when playback stops.
 
-**Surface detail** defaults to Auto. On OpenGL ES 3 it starts with 12,288 cells and reduces detail on slow frames. Low, Medium and High request 4,096, 12,288 and 24,576 cells respectively. Low-memory devices, battery saver, elevated thermal status and local generation can limit detail to Low. Smooth keeps the face and its movements without the cells. This is also the OpenGL ES 2 path. To rebuild the cell attachments from the bundled mesh, run `python3 tools/bake_cells.py`.
+**Surface detail** defaults to Auto. On OpenGL ES 3 it starts with 12,288 cells and reduces detail on slow frames. Low, Medium and High request 4,096, 12,288 and 24,576 cells respectively. Low-memory devices, battery saver, elevated thermal status and local generation can limit detail to Low. Smooth keeps the visor and articulation without the cells. This is also the OpenGL ES 2 path. To regenerate the original shell geometry and cell attachments, run `python3 tools/bake_cells.py`.
 
 Open **Workspace** and choose **Make a plan** or **Compare options** to add details to your draft. The panels work with cloud replies off. The companion stays above the latest exchange while you scroll the answer below. After two exchanges, tap **History** for the thread and **Latest** to return.
 
@@ -44,7 +44,7 @@ python3 -m unittest discover -s gateway -v
 ./gradlew --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 ```
 
-On a dedicated USB test phone, run `./gradlew --max-workers=2 :app:connectedDebugAndroidTest` to exercise Android audio playback with silent PCM. These tests require no credentials or microphone. Use a disposable debug install since instrumentation can replace the installed app and end its session.
+On a dedicated USB test phone, run `./gradlew --max-workers=2 :app:connectedDebugAndroidTest` to exercise Android audio playback with silent PCM and check the tool protocol. These tests require no credentials or microphone. Use a disposable debug install since instrumentation can replace the installed app and end its session.
 
 For an unsigned, device-only release APK use `./gradlew :app:assembleRelease`. The release manifest omits internet and microphone permissions. It needs your signing configuration before distribution.
 
@@ -105,7 +105,9 @@ Tool selection varies with the request. A card indicates a completed action. An 
 
 ### Voice on a personal phone
 
-Connect directly, tap the microphone, review what gets sent and choose **Start cloud voice**. Grant microphone access for this session. The phone detects speech locally, then sends each finished utterance (up to 25 seconds) to Saaras v4. The final transcription appears while the model thinks. As the reply arrives, the phone queues up to four short text segments for Bulbul v4 Flash. Speech can start before generation finishes. Recognition and synthesis still use complete audio clips. Partial microphone transcripts are unavailable.
+For playback without the microphone, send a message over a direct connection and choose **Hear reply → Play with Bulbul** under the latest completed reply. This sends the reply text with your pronunciation preferences for speech synthesis and uses credits. Tap **Stop playback** to interrupt. Earlier replies become ineligible after a provider change.
+
+For a conversation, tap the microphone, choose **Connect directly** if needed, review what gets sent and choose **Start cloud voice**. Grant microphone access for this session. The phone detects speech locally, then sends each finished utterance (up to 25 seconds) to Saaras v4. The final transcription appears while the model thinks. As the reply arrives, the phone queues up to four short text segments for Bulbul v4 Flash. Speech can start before generation finishes. Recognition and synthesis still use complete audio clips. Partial microphone transcripts are unavailable.
 
 Speak over playback or use **Tap to interrupt** beside the microphone controls. Two loud 20 ms frames lower the volume and five consecutive loud frames stop playback. Shorter bursts can lower the volume temporarily. After speech, the detector waits for 480 ms of quiet on longer turns and 600 ms on short turns. These are detector settings. Actual delays depend on the phone and room. The text received before cancellation stays visible. **Memory → Next request** shows the part included in follow-up context. Only segments that reached the end of playback count. The app omits a partially played segment, and skips that exchange if none finished. **Mute** stops capture and cancels the current voice turn. **End** or leaving the activity stops the session. The screen shows the final transcription while the reply is generated and the current speech segment during synthesis and playback. Opening a panel ends the session so the recording controls stay visible. A headset can help with speaker echo. The audio path has been checked with synthetic English and Hindi clips. The Moto passed silent playback interruption tests. Voice detection during real speaker or headset playback and echo behavior still need verification.
 

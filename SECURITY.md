@@ -20,6 +20,8 @@ Cloud text requests contain behavior instructions, the companion name, the curre
 
 Cards and checklist edits stay in session memory. Later requests can include the assistant’s answer as usual. The app excludes the structured cards from later history. Edits you add to a draft go with that message.
 
+**Hear reply → Play with Bulbul** sends the latest eligible direct reply for speech synthesis with the chosen pronunciation. This action does not request microphone access or send audio.
+
 Opted-in direct voice additionally transmits speech segments for transcription and reply text for synthesis. Pronunciation can replace the name in that text. Opening a panel or leaving the activity ends capture. Cancellation cannot recall data that has already reached a provider. Use device-only text for material you want to keep on the phone.
 
 ## Local storage

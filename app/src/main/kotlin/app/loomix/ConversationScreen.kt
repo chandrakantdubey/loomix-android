@@ -91,6 +91,7 @@ fun ConversationScreen(conversation: Conversation) {
                 val fraction = when {
                     panel != null -> .29f
                     compact -> .30f
+                    voice.playbackOnly || (voice.active && !expanded && !hasWork) -> .56f
                     engaged && (expanded || hasWork) -> .36f
                     engaged -> .43f
                     else -> .59f
@@ -100,7 +101,7 @@ fun ConversationScreen(conversation: Conversation) {
                 val height = minOf(stage, (maxHeight - reserve).coerceAtLeast(0.dp))
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     val frame = Modifier.fillMaxWidth().height(height)
-                    val down = panel != null || state.draft.isNotEmpty() || showThread || hasWork
+                    val down = panel != null || (!voice.playbackOnly && (state.draft.isNotEmpty() || showThread || hasWork))
                     val prefs = state.preferences
                     if (prefs.portrait) Portrait(state, voice, down, prefs.still, frame)
                     else Character(state, frame, down, voice, prefs.still)
@@ -126,14 +127,19 @@ fun ConversationScreen(conversation: Conversation) {
                                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                                     when {
                                         engaged -> ConversationFeed(state, voice, expanded, { expanded = !expanded },
-                                            { open(PanelType.Reply) }, conversation::updatePlan)
+                                            { open(PanelType.Reply) }, { open(PanelType.Listen) }, conversation::updatePlan)
                                         !compact -> Greeting(state, ::open)
                                     }
                                 }
                                 state.error?.let {
                                     Label(it, Modifier.live().padding(6.dp), Apricot, size = 14, lines = 3)
                                 }
-                                if (voice.active) {
+                                if (voice.playbackOnly) {
+                                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Label(voice.phase.caption + " · Mic off", Modifier.weight(1f).live(), Mint, size = 15)
+                                        Action("Stop playback") { conversation.voice.end() }
+                                    }
+                                } else if (voice.active) {
                                     Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Column(Modifier.weight(1f).heightIn(min = 48.dp)

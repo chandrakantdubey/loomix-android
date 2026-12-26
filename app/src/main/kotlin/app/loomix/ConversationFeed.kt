@@ -2,7 +2,10 @@ package app.loomix
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -20,11 +23,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ConversationFeed(
     state: ConversationState, voice: VoiceState, history: Boolean, toggle: () -> Unit, work: () -> Unit,
-    editPlan: (Turn, List<String>, Set<Int>) -> Unit,
+    listen: () -> Unit, editPlan: (Turn, List<String>, Set<Int>) -> Unit,
 ) {
     val last = state.turns.lastOrNull()
     val size = if (state.preferences.largerText) 21 else 18
-    val live = state.pending || voice.canInterrupt || state.toolActivity != null
+    val live = state.pending || voice.playbackOnly || voice.canInterrupt || state.toolActivity != null
     val thread = history && !live && last != null
     Column(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
         if (last != null && !live && (state.turns.size > 1 || voice.active || history)) {
@@ -63,9 +66,10 @@ internal fun ConversationFeed(
                     if (state.pending) Label(state.draft, color = Soft, size = 15, lines = 2)
                     val status = state.toolActivity ?: if (state.pending) state.partialReply.ifBlank { "Thinking…" }
                         else voice.caption.ifBlank { voice.phase.caption }
-                    Label(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        if (state.toolActivity != null) Mint else Bright, size = size)
-                    if (voice.phase == VoicePhase.Speaking || voice.phase == VoicePhase.Preparing) {
+                    Label(status, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                        if (state.toolActivity != null) Mint else Bright, size = if (voice.active) size + 2 else size,
+                        center = voice.active)
+                    if (!voice.playbackOnly && (voice.phase == VoicePhase.Speaking || voice.phase == VoicePhase.Preparing)) {
                         last?.workspace?.takeUnless { it is WorkspaceCard.Translation }?.let { ToolOutput(it, null) }
                     }
                 }
@@ -84,12 +88,16 @@ internal fun ConversationFeed(
                     }
                     if (!voice.active) {
                         val proposals = remember(last.reply) { proposals(last.reply) }
-                        Action(when {
-                            plan != null -> "Edit checklist"
-                            proposals.any { it is Proposal.Plan } -> "Review plan"
-                            proposals.any { it is Proposal.Source } -> "Review links"
-                            else -> "Highlight text"
-                        }, onClick = work)
+                        Row(Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (state.canReadAloud) Action("Hear reply", icon = Icons.Rounded.PlayArrow, onClick = listen)
+                            Action(when {
+                                plan != null -> "Edit checklist"
+                                proposals.any { it is Proposal.Plan } -> "Review plan"
+                                proposals.any { it is Proposal.Source } -> "Review links"
+                                else -> "Highlight text"
+                            }, onClick = work)
+                        }
                     }
                 }
             }

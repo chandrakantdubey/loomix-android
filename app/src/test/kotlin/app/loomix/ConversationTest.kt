@@ -11,6 +11,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ConversationTest {
+    @Test fun readAloudOnlyOffersAnEligibleCompletedDirectReply() {
+        val turn = Turn("Question", "Answer")
+        val direct = ConversationState(turns = listOf(turn), assisted = true, direct = true)
+        assertTrue(direct.canReadAloud)
+        assertFalse(direct.copy(direct = false).canReadAloud)
+        assertFalse(direct.copy(turns = emptyList()).canReadAloud)
+        assertFalse(direct.copy(turns = listOf(turn.copy(playedUntil = 2))).canReadAloud)
+        assertFalse(direct.copy(pending = true).canReadAloud)
+        assertFalse(direct.copy(contextStart = 1).canReadAloud)
+        assertFalse(direct.copy(profile = direct.profile.revise("Expired", 1L)).canReadAloud)
+    }
+
     @Test fun draftingDoesNotCreateATransport() = runBlocking {
         val chat = Conversation(this) { error("Cloud disabled") }
         chat.edit("Hello")

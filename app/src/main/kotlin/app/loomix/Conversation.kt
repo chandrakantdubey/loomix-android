@@ -48,6 +48,10 @@ data class ConversationState(
     val partialReply: String = "",
     val error: String? = null,
 ) {
+    // Reconnecting, changing providers or revoking shared context fences off earlier replies.
+    val canReadAloud get() = direct && !pending && turns.size > contextStart &&
+        topic.valid(System.currentTimeMillis()) &&
+        turns.lastOrNull()?.let { it.reply.isNotBlank() && it.playedUntil == it.reply.length } == true
     val name get() = profile.name
     val topic get() = profile.topic
     fun history(now: Long = System.currentTimeMillis()) =

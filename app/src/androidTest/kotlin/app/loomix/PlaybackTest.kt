@@ -1,6 +1,8 @@
 package app.loomix
 
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
@@ -24,6 +26,37 @@ class PlaybackTest {
                 withTimeout(8000) { block(chat) }
             } finally {
                 chat.voice.end()
+            }
+        }
+    }
+
+    @Test fun readAloudStopsWithoutOpeningTheMicrophoneOrAddingATurn() {
+        // Android requires a foreground activity to request audio focus on recent devices.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch(MainActivity::class.java).use {
+            onMain { chat ->
+                chat.disable()
+                chat.useDirect(object : ToolGenerator {
+                    override suspend fun reply(name: String, history: List<Turn>, question: String) = "Example."
+                    override fun withTools(name: String, history: List<Turn>, question: String, original: String) =
+                        error("Unexpected tool selection")
+                }, false)
+                chat.edit("Question")
+                chat.send()
+                val before = chat.state.first { it.canReadAloud }.turns
+                val turn = before.single()
+                chat.voice.readAloud(context, turn.copy(), Silence(100))
+                assertFalse(chat.voice.state.value.active)
+                chat.voice.readAloud(context, turn, Silence(1700))
+                val playing = chat.voice.state.first { it.phase == VoicePhase.Speaking || !it.active }
+                assertTrue(chat.state.value.error, playing.playbackOnly)
+                assertEquals("Example.", playing.caption)
+                chat.voice.interrupt()
+                assertEquals(VoiceState(), chat.voice.state.value)
+                chat.voice.readAloud(context, turn, Silence(100))
+                chat.voice.state.first { !it.active }
+                assertNull(chat.state.value.error)
+                assertSame(before, chat.state.value.turns)
             }
         }
     }

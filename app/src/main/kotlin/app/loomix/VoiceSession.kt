@@ -25,6 +25,7 @@ data class VoiceState(
     val amplitude: Float = 0f,
     val caption: String = "",
     val spread: Float = 0f,
+    val playbackOnly: Boolean = false,
 ) {
     val active get() = phase != VoicePhase.Off
     val canInterrupt get() = when (phase) {
@@ -36,7 +37,7 @@ data class VoiceState(
 class VoiceSession(private val scope: CoroutineScope, private val chat: Conversation) {
     private val status = MutableStateFlow(VoiceState())
     val state = status.asStateFlow()
-    private var capture: Job? = null
+    private var audio: Job? = null
     private var turn: Job? = null
     private var speaker: AudioTrack? = null
     private var ducked = false
@@ -52,6 +53,10 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
     private fun phase(value: VoicePhase) { status.value = VoiceState(value) }
 
     fun interrupt() {
+        if (state.value.playbackOnly) end() else cancelTurn()
+    }
+
+    private fun cancelTurn() {
         generation++
         chat.clearToolActivity()
         // A cancellation on Main.immediate can release the track inline.
@@ -67,11 +72,11 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
         ducked = false
         turn?.cancel()
         turn = null
-        if (state.value.active && !muted) phase(VoicePhase.Listening)
+        if (state.value.active && !state.value.playbackOnly && !muted) phase(VoicePhase.Listening)
     }
 
     fun mute() {
-        if (!state.value.active) return
+        if (!state.value.active || state.value.playbackOnly) return
         muted = !muted
         interrupt()
         detector.reset()
@@ -80,9 +85,9 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
 
     fun end(error: String? = null) {
         session++
-        interrupt()
-        capture?.cancel()
-        capture = null
+        cancelTurn()
+        audio?.cancel()
+        audio = null
         detector.reset()
         muted = false
         phase(VoicePhase.Off)
@@ -90,14 +95,28 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
     }
 
     fun start(context: Context, speech: Speech) {
+        openAudio(context, playbackOnly = false) { manager -> record(manager, speech) }
+    }
+
+    internal fun readAloud(context: Context, turn: Turn, speech: Speech) {
+        val state = chat.state.value
+        if (!state.canReadAloud || state.turns.lastOrNull() !== turn) return
+        openAudio(context, playbackOnly = true) {
+            for (part in speechSegments(turn.reply)) {
+                speak(part, speech, state, ::play)
+            }
+        }
+    }
+
+    private fun openAudio(context: Context, playbackOnly: Boolean, run: suspend (AudioManager) -> Unit) {
         if (state.value.active || chat.state.value.pending) return
         val manager = context.applicationContext.getSystemService(AudioManager::class.java)
         val activeSession = ++session
         fun stopCurrent(reason: String) {
             if (session == activeSession) end(reason)
         }
-        phase(VoicePhase.Starting)
-        capture = scope.launch {
+        status.value = VoiceState(VoicePhase.Starting, playbackOnly = playbackOnly)
+        audio = scope.launch {
             val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(attributes)
                 .setOnAudioFocusChangeListener { if (it < 0) stopCurrent("Audio focus changed. Tap Talk to resume.") }
@@ -115,14 +134,17 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
             try {
                 check(manager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
                 manager.registerAudioDeviceCallback(routes, Handler(Looper.getMainLooper()))
-                record(manager, speech)
+                run(manager)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                stopCurrent("Voice stopped. Check your microphone and audio route.")
+            } catch (e: Exception) {
+                stopCurrent((e as? ReplyFailure)?.detail ?: if (playbackOnly)
+                    "Playback stopped. Check your connection and audio route."
+                else "Voice stopped. Check your microphone and audio route.")
             } finally {
                 manager.unregisterAudioDeviceCallback(routes)
                 manager.abandonAudioFocusRequest(focus)
+                if (session == activeSession) phase(VoicePhase.Off)
             }
         }
     }
@@ -206,29 +228,12 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                             clauses.close()
                         }
                     }
-                    val prefs = chat.state.value.preferences
-                    val profile = chat.state.value.profile
+                    val settings = chat.state.value
                     for (part in clauses) {
-                        ensureActive()
-                        status.value = VoiceState(VoicePhase.Preparing, caption = part)
-                        val spoken = profile.spokenText(part)
-                        val lang = when {
-                            prefs.language != "auto" -> prefs.language
-                            spoken.any { it in '\u0900'..'\u097F' } -> "hi-IN"
-                            else -> "en-IN"
-                        }
-                        val bytes = speech.synthesize(spoken, lang, prefs.speed / 100.0)
-                        try {
-                            ensureActive()
-                            if (id != generation) return@coroutineScope
-                            output(bytes, part)
-                            ensureActive()
-                            if (id != generation) return@coroutineScope
-                            response.played(part)
-                            phase(VoicePhase.Thinking)
-                        } finally {
-                            bytes.fill(0)
-                        }
+                        speak(part, speech, settings, output)
+                        if (id != generation) return@coroutineScope
+                        response.played(part)
+                        phase(VoicePhase.Thinking)
                     }
                 }
             } catch (e: CancellationException) {
@@ -242,6 +247,27 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                     phase(VoicePhase.Listening)
                 }
             }
+        }
+    }
+
+    private suspend fun speak(
+        part: String, speech: Speech, state: ConversationState, output: suspend (ByteArray, String) -> Unit,
+    ) {
+        currentCoroutineContext().ensureActive()
+        status.value = VoiceState(VoicePhase.Preparing, caption = part, playbackOnly = status.value.playbackOnly)
+        val spoken = state.profile.spokenText(part)
+        val lang = when {
+            state.preferences.language != "auto" -> state.preferences.language
+            spoken.any { it in '\u0900'..'\u097F' } -> "hi-IN"
+            else -> "en-IN"
+        }
+        val bytes = speech.synthesize(spoken, lang, state.preferences.speed / 100.0)
+        try {
+            currentCoroutineContext().ensureActive()
+            output(bytes, part)
+            currentCoroutineContext().ensureActive()
+        } finally {
+            bytes.fill(0)
         }
     }
 
@@ -277,7 +303,8 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                     if (position >= pcm.limit()) break
                     if (position > 0) {
                         val shape = articulation(pcm, position)
-                        status.value = VoiceState(VoicePhase.Speaking, shape.amplitude, part, shape.spread)
+                        status.value = VoiceState(VoicePhase.Speaking, shape.amplitude, part, shape.spread,
+                            playbackOnly = status.value.playbackOnly)
                     }
                     delay(16)
                 }

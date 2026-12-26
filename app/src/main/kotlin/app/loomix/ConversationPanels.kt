@@ -3,8 +3,9 @@ package app.loomix
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 
-internal enum class PanelType { Name, Cloud, Workspace, Plan, Compare, Voice, Settings, Topics, Reply, Resume }
+internal enum class PanelType { Name, Cloud, Workspace, Plan, Compare, Voice, Listen, Settings, Topics, Reply, Resume }
 
 @Composable
 internal fun ConversationPanel(
@@ -41,6 +42,19 @@ internal fun ConversationPanel(
         PanelType.Reply -> ReplyPanel(state, conversation, close)
         PanelType.Topics -> TopicsPanel(state, conversation, close)
         PanelType.Settings -> PreferencesPanel(conversation, state.preferences, close)
+        PanelType.Listen -> Panel("Hear this reply", close) {
+            val context = LocalContext.current
+            val turn = state.turns.lastOrNull()
+            val provider = conversation.generator as? Sarvam
+            Label("Bulbul will receive the reply text with your chosen pronunciation. Playback uses Sarvam credits. The microphone stays off.")
+            if (state.canReadAloud && turn != null && provider != null) {
+                Label(turn.reply, color = Soft, lines = 4)
+                Action("Play with Bulbul", Modifier.fillMaxWidth(), primary = true) {
+                    close()
+                    conversation.voice.readAloud(context, turn, SarvamSpeech(provider))
+                }
+            } else Label("This reply is no longer available for playback.", color = Soft)
+        }
         PanelType.Voice -> Panel("Talk with your companion", close) {
             Label("While you’re here, speech clips go to Saaras, text goes to Sarvam 105B and replies go to Bulbul for playback. Voice uses your Sarvam credits.")
             Label("Speak over a reply to interrupt. Mute pauses the microphone. Leaving the app ends the session.", color = Soft)
@@ -50,9 +64,15 @@ internal fun ConversationPanel(
                 if (state.toolsEnabled) Label("Tools are on. An excerpt of your transcript may go to Sarvam Translate.", color = Mint)
                 Action("Start cloud voice", Modifier.fillMaxWidth(), primary = true, onClick = startVoice)
             } else {
-                Label(if (conversation.access?.available() == true)
-                    "Choose Connect directly in reply settings, then tap the microphone again."
-                    else "Voice needs a personal Sarvam key on this phone. Follow the USB setup in the README.")
+                if (conversation.access?.available() == true) {
+                    Label("Connect to Sarvam with your phone key. This starts fresh cloud context. You’ll choose when to start the microphone.", color = Soft)
+                    state.error?.let { Label(it, color = Apricot) }
+                    Action("Connect directly", Modifier.fillMaxWidth(), primary = true, enabled = !state.pending) {
+                        conversation.direct()
+                    }
+                } else {
+                    Label("Voice needs a personal Sarvam key on this phone. Follow the USB setup in the README.")
+                }
                 Action("Reply settings", Modifier.fillMaxWidth()) { open(PanelType.Cloud) }
             }
         }
