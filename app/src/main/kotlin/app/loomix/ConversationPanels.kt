@@ -111,7 +111,7 @@ internal fun ConversationPanel(
             if (device.available()) {
                 Label("Workspace tools", bold = true)
                 Label("Allow one calculation, checklist or translation per turn. Sarvam Translate can receive an " +
-                    "exact excerpt of your latest message. Sarvam 105B gets the result for a follow-up reply. " +
+                    "exact excerpt of your latest message. Calculations and checklists go back to 105B for a reply. " +
                     "Extra requests use your credits. Access ends when you disconnect.", color = Soft)
                 if (!state.toolsEnabled) Action(if (state.direct) "Enable tools" else "Connect with tools",
                     Modifier.fillMaxWidth(), primary = true) {

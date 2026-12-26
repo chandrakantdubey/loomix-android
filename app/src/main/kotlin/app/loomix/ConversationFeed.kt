@@ -45,7 +45,7 @@ internal fun ConversationFeed(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Label(turn.question, color = Soft, size = 15)
                         turn.workspace?.let { ToolOutput(it, null) }
-                        Label(turn.reply, size = size)
+                        if (turn.workspace !is WorkspaceCard.Translation) Label(turn.reply, size = size)
                         Spacer(Modifier.fillMaxWidth().height(1.dp).background(Line))
                     }
                 }
@@ -66,7 +66,7 @@ internal fun ConversationFeed(
                     Label(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         if (state.toolActivity != null) Mint else Bright, size = size)
                     if (voice.phase == VoicePhase.Speaking || voice.phase == VoicePhase.Preparing) {
-                        last?.workspace?.let { ToolOutput(it, null) }
+                        last?.workspace?.takeUnless { it is WorkspaceCard.Translation }?.let { ToolOutput(it, null) }
                     }
                 }
                 else -> {
@@ -79,7 +79,9 @@ internal fun ConversationFeed(
                         }
                         ToolOutput(card, change)
                     }
-                    Label(last.reply, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, size = size)
+                    if (last.workspace !is WorkspaceCard.Translation) {
+                        Label(last.reply, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, size = size)
+                    }
                     if (!voice.active) {
                         val proposals = remember(last.reply) { proposals(last.reply) }
                         Action(when {
@@ -111,7 +113,7 @@ private fun ToolOutput(card: WorkspaceCard, toggle: ((Int) -> Unit)?) {
                 Label(card.original)
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Line))
                 Label(translationLanguages.getValue(card.target), color = Soft, size = 13)
-                Label(card.translated, size = 19, bold = true)
+                Label(card.translated, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, size = 19, bold = true)
             }
             is WorkspaceCard.Plan -> {
                 Label("Checklist  ·  ${card.completed.size} of ${card.steps.size}", color = Mint, size = 14)

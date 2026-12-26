@@ -101,7 +101,7 @@ Sarvam 105B can answer directly or request one of three actions. Try these with 
 | Plan a photo walk in three steps. | Tap a step to mark it done. **Edit checklist → Save checklist** keeps edits for this session. **Add to draft** lets you share the changes on your next send. |
 | Translate into Hindi the words “The library opens at nine.” | [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) receives a matching excerpt from the latest message or transcript. The card shows both languages. |
 
-Tool selection varies with the request. A card indicates a completed action. An ordinary text reply can also contain arithmetic, lists or translated text. Tool calls send the result back to 105B for a follow-up answer and may incur extra [charges](https://www.sarvam.ai/api-pricing). Translation uses `sarvam-translate:v1` in formal mode with up to 1,000 characters. Only English to Hindi has been checked live. The USB gateway and on-device models do not use these tools.
+Tool selection varies with the request. A card indicates a completed action. An ordinary text reply can also contain arithmetic, lists or translated text. With tools enabled, the first response waits for the model’s tool decision before displaying or speaking any text. This can delay ordinary answers. Calculations and checklists go back to 105B for a streamed follow-up. The translation itself becomes the reply. Extra requests can incur [charges](https://www.sarvam.ai/api-pricing). Translation uses `sarvam-translate:v1` in formal mode with up to 1,000 characters. Only English to Hindi has been checked live. The USB gateway and on-device models do not use these tools.
 
 ### Voice on a personal phone
 

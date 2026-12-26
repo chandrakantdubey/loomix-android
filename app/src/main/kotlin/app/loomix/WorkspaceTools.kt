@@ -144,19 +144,22 @@ internal fun toolConversation(
     request: (JSONArray, Boolean) -> Flow<ChatPiece>,
     translate: suspend (JSONObject) -> String,
 ): Flow<ReplyPiece> = flow {
-    val preamble = StringBuilder()
+    // A stream may start with a guessed answer before it requests a tool.
+    // Wait for the decision before committing text to captions or speech.
+    val candidate = StringBuilder()
     var selected: ChatPiece.Call? = null
     request(messages, true).collect { part ->
         if (selected != null) invalid()
         when (part) {
-            is ChatPiece.Text -> {
-                preamble.append(part.value)
-                emit(ReplyPiece.Text(part.value))
-            }
+            is ChatPiece.Text -> candidate.append(part.value)
             is ChatPiece.Call -> selected = part
         }
     }
-    val call = selected ?: return@flow
+    val call = selected ?: run {
+        if (candidate.isBlank()) invalid()
+        emit(ReplyPiece.Text(candidate.toString()))
+        return@flow
+    }
     currentCoroutineContext().ensureActive()
     val activity = when (call.name) {
         "translate_text" -> "Translating with Sarvam"
@@ -171,15 +174,18 @@ internal fun toolConversation(
     val result = when (card) {
         is WorkspaceCard.Calculation -> JSONObject().put("expression", card.expression).put("result", card.value)
         is WorkspaceCard.Plan -> JSONObject().put("checklist", card.title).put("steps", JSONArray(card.steps))
-        is WorkspaceCard.Translation -> JSONObject().put("translated_text", card.translated)
+        is WorkspaceCard.Translation -> {
+            // Use the exact translation for speech, the visible card and future context.
+            emit(ReplyPiece.Text(card.translated))
+            return@flow
+        }
     }
     val function = JSONObject().put("name", call.name).put("arguments", call.arguments)
     val invocation = JSONObject().put("id", call.id).put("type", "function").put("function", function)
-    messages.put(JSONObject().put("role", "assistant").put("content", preamble.toString())
+    messages.put(JSONObject().put("role", "assistant").put("content", "")
         .put("tool_calls", JSONArray().put(invocation)))
     messages.put(JSONObject().put("role", "tool").put("tool_call_id", call.id).put("content", result.toString()))
     currentCoroutineContext().ensureActive()
-    if (preamble.isNotBlank()) emit(ReplyPiece.Text("\n"))
     request(messages, false).collect { part ->
         if (part !is ChatPiece.Text) invalid()
         emit(ReplyPiece.Text(part.value))

@@ -32,7 +32,7 @@ class WorkspaceToolsTest {
         val flags = mutableListOf<Boolean>()
         val output = toolConversation(JSONArray(), "Multiply", { messages, tools ->
             flags.add(tools)
-            if (tools) flowOf(calc) else {
+            if (tools) flowOf(ChatPiece.Text("Wrong guess."), calc) else {
                 assertEquals("assistant", messages.getJSONObject(0).getString("role"))
                 val result = messages.getJSONObject(1)
                 assertEquals("tool", result.getString("role"))
@@ -48,6 +48,16 @@ class WorkspaceToolsTest {
             toolConversation(JSONArray(), "Multiply", { _, _ -> flowOf(calc) }) { error("Unexpected") }.toList()
         }.exceptionOrNull()
         assertTrue(failure is ReplyFailure)
+    }
+
+    @Test fun onlyTheVerbatimTranslationReachesSpeechWithoutAnotherChatRequest() = runBlocking {
+        val output = toolConversation(JSONArray(), "Translate A train", { _, tools ->
+            check(tools)
+            flowOf(ChatPiece.Text("An early guess."), translation)
+        }) { "एक ट्रेन" }.toList()
+        assertEquals(listOf(ReplyPiece.Text("एक ट्रेन")), output.filterIsInstance<ReplyPiece.Text>())
+        val card = output.filterIsInstance<ReplyPiece.Result>().single().card
+        assertEquals("एक ट्रेन", (card as WorkspaceCard.Translation).translated)
     }
 
     @Test fun ordinaryAnswerMakesOnlyOneRequest() = runBlocking {
