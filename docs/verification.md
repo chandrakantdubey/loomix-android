@@ -1,6 +1,6 @@
 # Verification and limitations
 
-Checked on 26 December 2026. Use the [setup instructions](../README.md) from the repository root. Unit tests require no provider key.
+Checked on 26 December 2026. Use the [setup instructions](setup.md) from the repository root. Unit tests require no provider key.
 
 | Path | Evidence | Limit |
 |---|---|---|
@@ -24,7 +24,7 @@ The hologram on the Moto home screen averaged 30.0 fps over 125 SurfaceFlinger p
 1. Install the debug APK. Drag the character, double-tap to reset and compare Smooth and Low under **Settings**. Restore Auto. Name the companion using a temporary label. Create a topic, save a short fictional note, close the app and force-stop it from Android settings. Reopen and check the name and topic.
 2. Install a verified local pack. Choose it, ask a small arithmetic question and switch to another topic. Review **Next request** in **Memory**. The previous topic’s history should be absent.
 3. For an optional billed test, provision a personal key and connect directly. Ask for a numbered three-step plan for a short talk. If the reply contains a supported list, open **Review plan**, check a step and tap **Undo**.
-4. For optional tool checks, tap **Sarvam → Enable tools** and try the examples in the [README](../README.md#workspace-tools-on-a-personal-phone). Look for a result card. For calculations and checklists, look for a follow-up reply as well. Edit a checklist, save it and check that **Memory → Next request** excludes the edits. Switch off tools before sending another message.
+4. For optional tool checks, tap **Sarvam → Enable tools** and try the examples in the [workspace tools guide](setup.md#workspace-tools). Look for a result card. For calculations and checklists, look for a follow-up reply as well. Edit a checklist, save it and check that **Memory → Next request** excludes the edits. Switch off tools before sending another message.
 5. Clear the test draft and history, forget the note and remove the temporary topic. Keep recordings, keys, prompts and raw device output out of public issues.
 
 The app does not automatically verify links, execute generated code or act on instructions contained in a reply. With explicit tool access, the model can request a single allowlisted action per message. It cannot send messages to other people or change saved notes.
