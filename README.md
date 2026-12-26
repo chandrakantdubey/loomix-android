@@ -1,10 +1,13 @@
 # Loomix
 
-Loomix is an Android companion you name yourself. This development build supports on-device text conversations with Qwen and cloud text and voice through Sarvam.
+Loomix is a local-first Android companion. Choose a name, keep a note for something you’re working on and return to it later. The same companion can help you rehearse a talk, compare options or work through a problem.
 
-> “Forget the client. Keep the speaking practice.”
+| Build | Available today |
+|---|---|
+| Personal debug | On-device Qwen text, optional Sarvam text over HTTPS or a USB gateway, and opt-in direct Sarvam speech |
+| Unsigned release | On-device Qwen text after model import, naming, local notes and offline drafting. Internet and microphone permissions are absent. |
 
-That sentence captures the problem behind Loomix. You might want to remember how to open a presentation, leave a particular meeting behind, and change the subject halfway through a conversation.
+The current character is a real-time 3D mesh with facial movement. Voice uses complete utterances and short playback segments. Raw conversations do not survive process death. See [verification and limitations](docs/verification.md) and [privacy and security](SECURITY.md).
 
 ## What works in this build
 
@@ -24,7 +27,7 @@ Open **Topics & memory** to create a topic, switch back, save or correct one not
 
 After a restart, **Resume from your note** previews the active note before adding it to your draft. You can start a note from the latest question or answer, edit up to 400 characters and review it before saving. Adding a note to a draft includes it in the message you choose to send.
 
-Local models use the active note. Cloud providers receive it only after you select **Include saved note with cloud requests**. Review **Next request** before sending. Turning off sharing, saving a correction or forgetting a note excludes earlier turns from subsequent requests. Use **Clear conversation and draft** to remove visible history as well. Cloud access starts disabled on every cold launch.
+Local models use the active note. Automatic inclusion with cloud requests requires **Include saved note with cloud requests**. Text you put in a draft is part of that message regardless of the sharing switch. Review **Next request** before sending. Turning off sharing, saving a correction or forgetting a note excludes earlier turns from subsequent requests. Use **Clear conversation and draft** to remove visible history as well. Cloud access starts disabled on every cold launch.
 
 A synthetic question on a Moto G85 5G running Android 16 received a direct Sarvam 105B text reply.
 
@@ -36,7 +39,7 @@ Use JDK 17, Android SDK Platform 35, Build Tools 34.0.0, platform tools, NDK 26.
 
 ```sh
 python3 -m unittest discover -s gateway -v
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 ```
 
 For an unsigned, device-only release APK use `./gradlew :app:assembleRelease`. The release manifest omits internet and microphone permissions. It needs your signing configuration before distribution.
