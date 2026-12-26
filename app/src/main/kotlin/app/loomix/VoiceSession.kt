@@ -178,11 +178,11 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                 ensureActive()
                 if (text.isBlank() || id != generation) return@launch
                 status.value = VoiceState(VoicePhase.Thinking, caption = text)
-                val reply = chat.voiceReply(text)
+                var response = chat.voiceReply(text)
                 ensureActive()
                 val prefs = chat.state.value.preferences
                 val profile = chat.state.value.profile
-                for (part in speechSegments(reply)) {
+                for (part in speechSegments(response.reply)) {
                     status.value = VoiceState(VoicePhase.Preparing, caption = part)
                     val spoken = profile.spokenText(part)
                     val lang = when {
@@ -195,6 +195,9 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                         ensureActive()
                         if (id != generation) return@launch
                         output(bytes, part)
+                        ensureActive()
+                        if (id != generation) return@launch
+                        response = chat.recordPlayback(response, part)
                     } finally {
                         bytes.fill(0)
                     }
@@ -231,7 +234,7 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                     }
                     val position = track.playbackHeadPosition
                     if (position >= pcm.limit()) break
-                    if (position + FRAME <= pcm.limit()) {
+                    if (position > 0 && position + FRAME <= pcm.limit()) {
                         pcm.position(position)
                         pcm.get(window)
                         status.value = VoiceState(VoicePhase.Speaking, (level(window) / 5500f).coerceAtMost(1f), part)

@@ -28,6 +28,7 @@ class VoiceSessionTest {
         chat.voice.process(first, delayed) { _, _ -> heard.add("stale") }
         yield()
         assertEquals("Answer", chat.voice.state.value.caption)
+        assertTrue(chat.state.value.history().isEmpty())
         chat.voice.interrupt()
         chat.voice.process(shortArrayOf(11), Audio()) { _, text -> heard.add(text) }
         yield()
@@ -35,6 +36,7 @@ class VoiceSessionTest {
         late.resume(bytes)
         yield()
         assertEquals(listOf("Answer"), heard)
+        assertEquals(listOf(Turn("Question", "Answer")), chat.state.value.history())
         assertEquals(0, bytes.single().toInt())
         assertEquals(0, first.single().toInt())
         chat.voice.end()
@@ -59,6 +61,45 @@ class VoiceSessionTest {
         assertEquals(2, started)
         assertEquals(2, stopped)
         assertFalse(chat.voice.state.value.active)
+    }
+
+    @Test fun interruptedPlaybackKeepsGeneratedTextButOnlyFinishedSegmentsReachTheNextRequest() = runBlocking {
+        val first = "First point. ".repeat(4).trim()
+        val reply = first + "\n\n" + "Second point. ".repeat(12).trim()
+        var context = emptyList<Turn>()
+        val chat = Conversation(this) { Generator { _, history, _ ->
+            context = history
+            reply
+        } }
+        chat.enable("1234567890")
+        var started = 0
+        chat.voice.process(shortArrayOf(1), Audio()) { _, _ ->
+            if (++started == 2) awaitCancellation()
+        }
+        yield()
+        assertEquals(2, started)
+        chat.voice.interrupt()
+        assertEquals(reply, chat.state.value.turns.single().reply)
+        chat.edit("What was that?")
+        chat.send()
+        yield()
+        assertEquals(listOf(Turn("Question", first)), context)
+        chat.voice.end()
+    }
+
+    @Test fun delayedPlaybackCannotAdvanceAReplacementTurn() = runBlocking {
+        val chat = Conversation(this) { Generator { _, _, _ -> "A repeatable answer." } }
+        chat.enable("1234567890")
+        lateinit var late: Continuation<Unit>
+        chat.voice.process(shortArrayOf(1), Audio()) { _, _ -> suspendCoroutine { late = it } }
+        yield()
+        chat.voice.interrupt()
+        chat.voice.process(shortArrayOf(2), Audio()) { _, _ -> awaitCancellation() }
+        yield()
+        late.resume(Unit)
+        yield()
+        assertTrue(chat.state.value.history().isEmpty())
+        chat.voice.end()
     }
 
     @Test fun pronunciationUsesWholeNamesWithoutChangingTheTranscript() {

@@ -13,7 +13,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class Turn(val question: String, val reply: String)
+data class Turn(val question: String, val reply: String, val playedUntil: Int = reply.length) {
+    init { require(playedUntil in 0..reply.length) }
+
+    // Keep generated text available to the reader without treating queued speech as played.
+    internal fun forContext(): Turn? = when (playedUntil) {
+        0 -> null
+        reply.length -> this
+        else -> Turn(question, reply.take(playedUntil))
+    }
+}
 
 data class ConversationState(
     val profile: Profile = Profile(),
@@ -33,7 +42,8 @@ data class ConversationState(
     val name get() = profile.name
     val topic get() = profile.topic
     fun history(now: Long = System.currentTimeMillis()) =
-        if (topic.valid(now)) turns.drop(contextStart).takeLast(3) else emptyList()
+        if (topic.valid(now)) turns.drop(contextStart).takeLast(3).mapNotNull(Turn::forContext)
+        else emptyList()
     fun input(question: String, now: Long = System.currentTimeMillis()): String {
         if (topic.note.isBlank() || !topic.valid(now) || (local == null && !shareNote)) return question
         val message = "Saved note — ${topic.note}\n\n$question"
@@ -166,13 +176,24 @@ class Conversation(
         current.value = current.value.copy(error = message)
     }
 
-    internal suspend fun voiceReply(question: String): String {
+    internal suspend fun voiceReply(question: String): Turn {
         val provider = generator ?: throw ReplyFailure("Choose a reply provider.")
         val old = current.value
         val reply = provider.reply(old.name, old.history(), old.input(question.take(1200)))
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
-        current.value = current.value.copy(turns = old.turns + Turn(question.take(1200), reply), error = null)
-        return reply
+        val turn = Turn(question.take(1200), reply.trim(), playedUntil = 0)
+        current.value = current.value.copy(turns = old.turns + turn, error = null)
+        return turn
+    }
+
+    internal fun recordPlayback(turn: Turn, part: String): Turn {
+        val state = current.value
+        if (state.turns.lastOrNull() !== turn) return turn
+        val start = turn.reply.indexOf(part, turn.playedUntil)
+        require(start >= 0 && turn.reply.substring(turn.playedUntil, start).isBlank())
+        val updated = turn.copy(playedUntil = start + part.length)
+        current.value = state.copy(turns = state.turns.dropLast(1) + updated)
+        return updated
     }
 
     fun rename(name: String, pronunciation: String = "") {
