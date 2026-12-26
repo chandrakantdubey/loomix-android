@@ -61,6 +61,14 @@ class VoiceSessionTest {
         assertFalse(chat.voice.state.value.active)
     }
 
+    @Test fun pronunciationUsesWholeNamesWithoutChangingTheTranscript() {
+        val profile = Profile(name = "Mira", pronunciation = "Meera")
+        val text = "MIRA, Mira and Miranda."
+        assertEquals("Meera, Meera and Miranda.", profile.spokenText(text))
+        assertEquals(text, profile.copy(name = "").spokenText(text))
+        assertEquals("मीरा जी", Profile(name = "मिरा", pronunciation = "मीरा").spokenText("मिरा जी"))
+    }
+
     @Test fun playbackSegmentsPreserveUnicode() {
         val parts = speechSegments("A".repeat(149) + "🙂" + " नमस्ते").toList()
         assertTrue(parts.all { it.length <= 150 && !it.last().isHighSurrogate() })

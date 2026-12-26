@@ -83,7 +83,7 @@ fun ConversationScreen(conversation: Conversation) {
             }
             BoxWithConstraints(Modifier.weight(1f).padding(bottom = 14.dp)) {
                 val compact = maxHeight < 480.dp
-                val panelHeight = maxHeight * .79f
+                val panelHeight = maxHeight * if (compact) .95f else .79f
                 val small = panel != null || showThread || compact
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Column(Modifier.weight(1f).fillMaxWidth(),
@@ -96,8 +96,15 @@ fun ConversationScreen(conversation: Conversation) {
                         else Character(state, frame, down, voice, prefs.still)
                         AnimatedVisibility(!small && !state.pending && !voice.active && state.turns.isEmpty()) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Label("What’s on your mind?", Modifier.padding(top = 12.dp),
-                                    size = 27, bold = true, center = true)
+                                if (state.topic.note.isNotBlank() && state.topic.valid(System.currentTimeMillis())) {
+                                    Action("Resume from your note", icon = Icons.Rounded.PlayArrow, primary = true) {
+                                        open(PanelType.Resume)
+                                    }
+                                    Action("Something else") { open(PanelType.Topics) }
+                                } else {
+                                    Label("What’s on your mind?", Modifier.padding(top = 12.dp),
+                                        size = 27, bold = true, center = true)
+                                }
                                 Rename(state.name) { open(PanelType.Name) }
                             }
                         }
@@ -180,7 +187,11 @@ private fun Header(assisted: Boolean, model: ModelPack?, settings: () -> Unit, c
                     size.copy(width = size.width * .68f, height = size.height * .68f), style = stroke)
             }
         }
-        Label("Loomix", Modifier.weight(1f).padding(start = 8.dp), size = 20, bold = true, lines = 1)
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.35f) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            Label("Loomix", Modifier.weight(1f).padding(start = 8.dp), size = 20, bold = true, lines = 1)
+        }
         Action(if (assisted) "Sarvam 105B" else model?.let { "Local · ${it.label}" } ?: "Cloud off",
             icon = if (assisted) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.Lock,
             tint = if (assisted) Mint else Soft, onClick = cloud)

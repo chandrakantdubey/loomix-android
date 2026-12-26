@@ -13,6 +13,13 @@ interface Speech {
     suspend fun synthesize(text: String, language: String, speed: Double): ByteArray
 }
 
+internal fun Profile.spokenText(text: String): String {
+    if (name.isBlank() || pronunciation.isBlank()) return text
+    val standalone = Regex("(?<![\\p{L}\\p{M}\\p{N}])" + Regex.escape(name) +
+        "(?![\\p{L}\\p{M}\\p{N}])", RegexOption.IGNORE_CASE)
+    return standalone.replace(text) { pronunciation }
+}
+
 internal fun speechSegments(reply: String) = sequence {
     var remaining = reply.trim()
     while (remaining.isNotEmpty()) {

@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 
-internal enum class PanelType { Name, Cloud, Plan, Compare, Voice, Settings, Topics, Reply }
+internal enum class PanelType { Name, Cloud, Plan, Compare, Voice, Settings, Topics, Reply, Resume }
 
 @Composable
 internal fun ConversationPanel(
@@ -12,6 +12,21 @@ internal fun ConversationPanel(
     startVoice: () -> Unit, close: () -> Unit,
 ) {
     when (panel) {
+        PanelType.Resume -> Panel("Pick up where you left off", close) {
+            val item = state.topic
+            Label(item.title, color = Mint, bold = true)
+            if (item.valid(System.currentTimeMillis()) && item.note.isNotBlank()) {
+                Label(item.note)
+                Label("You saved this note for this topic. You can review and change it in Topics & memory.", color = Soft)
+                val draft = listOf(state.draft, item.note).filter { it.isNotBlank() }.joinToString("\n")
+                Action("Add note to draft", Modifier.fillMaxWidth(), primary = true, enabled = draft.length <= 1200) {
+                    conversation.edit(draft)
+                    close()
+                }
+                Label("Adding a note to a draft makes it part of your message. Review it before sending.", color = Soft)
+            } else Label("There’s no current note for this topic.")
+            Action("Keep browsing", onClick = close)
+        }
         PanelType.Reply -> ReplyPanel(state, conversation, close)
         PanelType.Topics -> TopicsPanel(state, conversation, close)
         PanelType.Settings -> PreferencesPanel(conversation, state.preferences, close)
@@ -22,10 +37,15 @@ internal fun ConversationPanel(
         }
         PanelType.Name -> Panel("What should I answer to?", close) {
             var name by remember { mutableStateOf(state.name) }
+            var sound by remember { mutableStateOf(state.profile.pronunciation) }
             Label("I’m an AI companion. Your chosen name is saved on this phone. You can change it anytime.", color = Soft)
             Field(name, { if (it.length <= 32) name = it }, "Companion name", maxLines = 1)
+            if (conversation.access?.debug == true) {
+                Field(sound, { if (it.length <= 48) sound = it }, "Pronunciation (optional)", maxLines = 1)
+                Label("When a reply includes my name, cloud voice reads this spelling instead. It goes to Bulbul with the spoken text.", color = Soft)
+            }
             Action("Save name", Modifier.fillMaxWidth(), primary = true) {
-                conversation.rename(name)
+                conversation.rename(name, sound)
                 close()
             }
         }

@@ -27,6 +27,12 @@ internal fun TopicsPanel(state: ConversationState, chat: Conversation, close: ()
         }
         Label("Saved note", bold = true)
         Label("Write a fact or next step for this topic. Local models use it automatically. Your other topics stay separate.", color = Soft)
+        val last = state.turns.lastOrNull()
+        if (last != null && note.isBlank()) {
+            Action("Start from my last message") { note = last.question.take(400) }
+            Action("Start from the last reply") { note = last.reply.take(400) }
+            Label("Review up to 400 characters before saving. Nothing is saved automatically.", color = Soft)
+        }
         Field(note, { if (it.length <= 400) note = it }, "What should I remember?")
         Action(if (week) "Keep for 7 days" else "Keep until I forget", full) { week = !week }
         Action("Save note", full, primary = true, enabled = note.isNotBlank()) {

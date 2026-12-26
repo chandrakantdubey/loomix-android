@@ -17,7 +17,7 @@ class MemoryTest {
         fun chat() = Conversation(this, memory = store) { error("No network") }
         val first = chat()
         yield()
-        first.rename("Mira")
+        first.rename("Mira", "Meera")
         first.newTopic("Pitch")
         first.saveNote("Friday")
         first.saveNote("Tuesday")
@@ -27,6 +27,7 @@ class MemoryTest {
         yield()
         assertEquals(first.state.value.profile.id, next.state.value.profile.id)
         assertEquals("Mira", next.state.value.name)
+        assertEquals("Meera", next.state.value.profile.pronunciation)
         assertEquals("Tuesday", next.state.value.topic.note)
         assertEquals("Pitch", next.state.value.topic.title)
         assertEquals("", next.state.value.draft)

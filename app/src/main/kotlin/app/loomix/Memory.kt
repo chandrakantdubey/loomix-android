@@ -17,6 +17,7 @@ data class Topic(
 data class Profile(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "",
+    val pronunciation: String = "",
     val topics: List<Topic> = listOf(Topic("Home")),
     val active: String = topics.first().id,
 ) {
@@ -38,7 +39,7 @@ data class Profile(
                 .put("note", item.note).put("expires", item.expires).put("updated", item.updated))
         }
         return JSONObject().put("version", 1).put("id", id).put("name", name)
-            .put("topics", list).put("active", active).toString().encodeToByteArray()
+            .put("pronunciation", pronunciation).put("topics", list).put("active", active).toString().encodeToByteArray()
     }
 
     companion object {
@@ -51,7 +52,7 @@ data class Profile(
                 Topic(item.getString("title"), item.getString("id"), item.getString("note"),
                     item.getLong("expires"), item.getLong("updated"))
             }
-            return Profile(json.getString("id"), json.getString("name"), topics,
+            return Profile(json.getString("id"), json.getString("name"), json.optString("pronunciation"), topics,
                 json.getString("active")).also { require(topics.any { t -> t.id == it.active }) }
         }
     }

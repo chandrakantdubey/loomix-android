@@ -175,8 +175,10 @@ class Conversation(
         return reply
     }
 
-    fun rename(name: String) {
-        if (name.length <= 32) persist(current.value.profile.copy(name = name.trim()))
+    fun rename(name: String, pronunciation: String = "") {
+        if (name.length > 32 || pronunciation.length > 48) return
+        persist(current.value.profile.copy(name = name.trim(),
+            pronunciation = if (name.isBlank()) "" else pronunciation.trim()))
     }
 
     fun edit(text: String) {

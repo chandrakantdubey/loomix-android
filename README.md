@@ -10,6 +10,8 @@ That sentence captures the problem behind Loomix. You might want to remember how
 
 You can name the character, change its name and draft a message with cloud access off. Enabling cloud replies lets you send a message and stop waiting for a response. An interrupted or failed turn leaves the draft available for editing.
 
+The name panel also accepts a pronunciation in personal builds. It replaces whole occurrences of the name in text sent to Bulbul for speech. The displayed transcript keeps the original spelling.
+
 Open **Settings** in the top bar to choose the 3D hologram or robot, pause character movement, enlarge conversation text or adjust cloud speech speed and playback language. These preferences persist on this phone. The OpenGL ES portrait uses an adapted [CC0 MakeHuman mesh and expression targets](https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/LICENSE.ASSETS.md). The robot is also the fallback if the portrait cannot load.
 
 The character tilts its head while waiting for a reply. Text replies have a short, silent facial animation. During audio playback the mouth follows the playback position and signal level.
@@ -19,6 +21,8 @@ Use **Make a plan** or **Compare options** to add details to your draft. The pan
 A numbered or bulleted list with 2–12 short items can open as **Review plan**. Check off steps, edit wording or undo the last change. Highlight a sentence and add it to your draft for a follow-up. These edits remain temporary until you add them to the draft. Opening a reply panel ends active voice. Links in model output are unverified and open in the browser only when you choose.
 
 Open **Topics & memory** to create a topic, switch back, save or correct one note per topic, or forget it. Choose seven-day expiry or keep it until deletion. This build stores your companion’s name, topic titles, current topic and approved notes in an encrypted profile in Room. Android Keystore holds its key. Drafts and transcripts stay in memory for this session. Switching topics parks the draft and conversation and ends voice. Deleting a topic drops that topic’s draft and conversation.
+
+After a restart, **Resume from your note** previews the active note before adding it to your draft. You can start a note from the latest question or answer, edit up to 400 characters and review it before saving. Adding a note to a draft includes it in the message you choose to send.
 
 Local models use the active note. Cloud providers receive it only after you select **Include saved note with cloud requests**. Review **Next request** before sending. Turning off sharing, saving a correction or forgetting a note excludes earlier turns from subsequent requests. Use **Clear conversation and draft** to remove visible history as well. Cloud access starts disabled on every cold launch.
 
