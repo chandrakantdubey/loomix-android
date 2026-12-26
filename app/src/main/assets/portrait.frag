@@ -1,78 +1,109 @@
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
-varying vec3 p;
-varying vec3 n;
-varying vec3 world;
-varying float eyeball;
-uniform vec4 motion;
-uniform vec4 pose;
-const vec3 ice = vec3(.69,.94,1.);
-const vec3 blue = vec3(.18,.56,1.);
-const vec3 night = vec3(.0353,.0549,.0941);
+#else
+precision mediump float;
+#endif
+
+varying mediump vec3 p;
+varying mediump vec3 n;
+varying mediump vec3 world;
+varying mediump float eyeball;
+varying mediump vec3 pixel;
+uniform mediump vec4 motion;
+uniform mediump vec4 pose;
+uniform mediump vec4 focus;
+const vec3 ice = vec3(.58,.93,1.);
+const vec3 blue = vec3(.15,.63,.86);
+const vec3 night = vec3(.02745,.03922,.05882);
 
 float band(float x, float width) {
     return 1. - smoothstep(.0, width, abs(x));
 }
 
 void main() {
+#ifndef CELLS
     if (eyeball < -.5) {
         vec2 uv = world.xy;
-        float r = length(uv-vec2(0.,.16));
-        float aura = 1.-smoothstep(.18,1.78,r);
-        vec3 field = night + vec3(.028,.17,.39)*aura;
-        vec2 cell = uv*vec2(18.,7.) - vec2(0.,motion.w*.25);
-        float seed = fract(sin(dot(floor(cell),vec2(17.81,419.7)))*971.34);
-        float spark = band(length(fract(cell)-vec2(.5,seed)),.11);
-        field += blue * step(.8,seed)*spark*aura;
-        float radius = length((uv-vec2(0.,-1.39))*vec2(1.,7.));
-        field += blue * (.29*band(radius-.92,.026)+.16*band(radius-1.24,.018)+.21*band(radius,1.2));
+        float r = length(uv-vec2(0.,.14));
+        float aura = 1.-smoothstep(.21,1.84,r);
+        vec3 field = night + vec3(.066,.128,.183)*aura*aura;
+        vec2 cell = uv*vec2(12.,10.) - vec2(0.,motion.w*.17);
+        float seed = fract(sin(dot(floor(cell),vec2(17.81,41.7)))*971.34);
+        float spark = band(length(fract(cell)-vec2(.5,seed)),.09);
+        field += ice * step(.72,seed)*spark*aura*.58;
+        field += blue * .11 * band(r-1.04,.23)*aura;
         gl_FragColor = vec4(field,1.);
         return;
     }
+#endif
     vec3 N = normalize(n);
-    vec3 L = normalize(vec3(-.64,.88,.76));
-    float light = dot(L,N);
-    float diffuse = pow(max(0., .45+.55*light), 2.);
-    float rim = pow(1.-abs(N.z), 2.);
-    float sheen = pow(max(0.,dot(N, normalize(L+vec3(0.,0.,1.)))), 26.);
-    vec3 color = vec3(.039,.117,.239) + diffuse * vec3(.62,.78,.89)
-        + blue * (rim * .91 + .18*max(0.,N.x)) + ice * sheen * .26;
+    vec3 L = normalize(vec3(-.54,.82,.82));
+    float diffuse = max(0.,dot(L,N)*.59+.41);
+    float rim = pow(max(0.,1.-abs(N.z)), 2.4);
+    float shine = pow(max(0.,dot(N,normalize(L+vec3(0.,0.,1.)))),32.);
     float x = abs(p.x);
     float y = -p.y;
-    if (p.z > .95) {
-        float browLine = .829 + 1.6 * pow(abs(x-.352),2.) - motion.z*.019;
-        float arch = band(y-browLine,.044) * smoothstep(.11,.19,x)*(1.-smoothstep(.39,.54,x));
-        vec2 socket = vec2((x-.298)*.75, y-1.031+.12*(x-.28));
-        color *= 1. - .7*arch - .35*band(length(socket),.174);
+    float power = focus.z;
+    vec3 color = vec3(.145,.197,.26) + vec3(.80,.793,.766)*diffuse
+        + vec3(.04,.095,.145)*max(0.,N.x) + ice * rim * .59 + shine*.105;
+
+    if (p.z > .95 && eyeball < .5) {
+        float arch = .83 + 1.8*(x-.35)*(x-.35);
+        float eyebrow = band(y-arch,.042)*smoothstep(.10,.18,x)*(1.-smoothstep(.39,.54,x));
+        vec2 socket = vec2((x-.298)*.75,y-1.031+.12*(x-.28));
+        color *= 1.-.73*eyebrow - .42*band(length(socket),.18);
         float upper = .994 + 1.65*(x-.29)*(x-.29) - .14*(x-.29);
-        color *= 1. - .75*band(y-upper,.022)*band(x-.30,.208);
-        float lips = band(y-1.61+.62*x*x,.105)*band(x,.26);
-        color = mix(color,color*vec3(.33,.52,.87),lips);
-        color *= 1.-.72*band(y-1.628+.84*x*x,.023)*band(x,.235);
+        color *= 1.-.78*band(y-upper,.024)*band(x-.30,.208);
+        float lips = band(y-1.61+.62*x*x,.11)*band(x,.255);
+        color = mix(color,color*vec3(.67,.53,.62),lips);
+        color *= 1.-.74*band(y-1.628+.84*x*x,.024)*band(x,.235);
     }
-    if (eyeball > .5 && eyeball < 1.5) {
-        vec2 pupil = vec2(p.x-sign(p.x)*.284 - .08*pose.x, p.y+1.03-.08*pose.y);
-        float r = length(pupil);
-        color = ice*.74;
-        color = mix(color, vec3(.03,.15,.28)+ice*band(r-.041,.013),
-                    1.-smoothstep(.052,.063,r));
-        color *= .18+.82*smoothstep(.019,.027,r);
-        color += ice*band(length(pupil-vec2(-.018,.021)),.014)*2.;
-    }
-    // Fine light guides follow the temples and the high collar.
-    float temple = smoothstep(.47,.7,x) + 1.-smoothstep(.13,.53,y);
-    float trace = abs(fract((y+.57*x*x+.14*p.z)*19.)-.5);
-    color += .21*blue*temple*band(trace,.16);
-    float seam = y-.18*x;
-    color = mix(color, blue*(rim+.06)+ice*(sheen*.2+.05*diffuse),
-                smoothstep(2.24,2.27,seam));
-    color += ice*(band(seam-2.25,.018)+.48*band(seam-2.30,.012));
+    float temple = smoothstep(.44,.65,x);
+    float plate = y - .82*x*x + .8*p.z;
     if (eyeball > 1.5) {
-        float fibre = fract((p.x-.36*p.y+.43*p.z*p.z+.17*p.x*p.x)*35.);
-        float glint = .1+.9*pow(max(0.,dot(N,normalize(vec3(.4,.7,.6)))),8.);
-        color = blue*(.13+.16*diffuse+.8*rim)+ice*(.2*sheen+glint*band(fibre-.5,.26)*.47);
+        // Swept ceramic shell with inset channels.
+        float channel = abs(fract(plate*4.1)-.5);
+        float inlay = smoothstep(.32,.43,channel);
+        color *= vec3(.78,.86,.92) + .08*inlay;
+        color = mix(color, vec3(.055,.11,.17) + .56*blue*rim + shine*.24, band(channel,.057));
+        color += ice * (.32+.35*power)*band(channel,.018);
+    } else if (eyeball > .5) {
+        vec2 pupil = vec2(p.x-sign(p.x)*.284 - .09*pose.x, p.y+1.03-.10*pose.y);
+        pupil -= focus.xy * .027;
+        float r = length(pupil);
+        color = vec3(.84,.91,.96)*(.66+.32*N.z);
+        vec3 iris = vec3(.015,.06,.105)+blue*band(r-.036,.021)*(.8+power*.3);
+        iris += ice*band(r-.041,.007)*.53;
+        color = mix(color,iris,1.-smoothstep(.050,.060,r));
+        color *= .17+.83*smoothstep(.020,.027,r);
+        color += ice*band(length(pupil-vec2(-.018,.021)),.012)*1.7;
+    } else {
+        float join = y-.20*x;
+        float arc = y+.5*x-.53*p.z;
+        color *= 1.-temple*.58*band(arc-1.06,.013);
+        color += ice*temple*band(arc-1.035,.01)*.65;
+        vec3 metal = vec3(.038,.073,.115) + vec3(.15,.22,.28)*diffuse + blue*rim + shine*.3;
+        float neck = smoothstep(1.98,2.14,y)*(1.-smoothstep(.36,.60,x));
+        color = mix(color,metal + ice*band(x-.245,.012)*.61,neck);
+        float collar = smoothstep(2.34,2.36,join);
+        float shell = smoothstep(2.58,2.62,join);
+        color = mix(color,metal,collar);
+        color = mix(color,vec3(.12,.20,.27) + vec3(.7,.74,.78)*diffuse + rim*ice,shell);
+        color += ice*(band(join-2.37,.015)+.68*band(join-2.52,.012))*(.6+power);
+        float emblem = length(vec2(p.x,y-2.90));
+        color += ice * band(emblem-.109,.017) * (.77+power);
     }
-    color += .17*ice*band(fract(y*.25-motion.w*.12)-.5,.035);
-    color *= .965+.035*cos(gl_FragCoord.y*1.57);
-    float opacity = (1.-smoothstep(2.75,3.41,y))*(1.-smoothstep(1.24,1.83,abs(world.x)));
-    gl_FragColor = vec4(color,opacity*(.90-.29*rim));
+    float opacity = (1.-smoothstep(2.90,3.27,y))*(1.-smoothstep(1.10,1.70,x));
+#ifdef CELLS
+    float side = step(abs(pixel.z),2.5);
+    float seed = pixel.x;
+    color *= 1.02-.22*side + (seed-.45)*(.10+.22*pixel.y);
+    color += blue*pixel.y*step(.91,seed)*(.48+power*.47);
+    color += ice*pixel.y*band(fract(.42*y-motion.w*.10)-.5,.062)*(.10+.26*power);
+    opacity *= .98;
+#else
+    opacity *= smoothstep(.24,.86,focus.w);
+    if (opacity < .01) discard;
+#endif
+    gl_FragColor = vec4(color,opacity);
 }

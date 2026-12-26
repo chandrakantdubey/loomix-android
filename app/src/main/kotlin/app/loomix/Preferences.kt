@@ -16,6 +16,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
 
 data class Preferences(
+    val detail: Detail = Detail.Auto,
     val portrait: Boolean = true,
     val still: Boolean = false,
     val speed: Int = 100,
@@ -26,6 +27,7 @@ data class Preferences(
 private val Context.settings by preferencesDataStore("preferences")
 
 internal class Settings(private val context: Context) {
+    private val detail = stringPreferencesKey("surfaceDetail")
     private val portrait = booleanPreferencesKey("portrait")
     private val still = booleanPreferencesKey("still")
     private val speed = intPreferencesKey("pace")
@@ -34,12 +36,14 @@ internal class Settings(private val context: Context) {
 
     suspend fun load(): Preferences {
         val values = context.settings.data.first()
-        return Preferences(values[portrait] ?: true, values[still] ?: false,
+        return Preferences(Detail.entries.find { it.name == values[detail] } ?: Detail.Auto,
+            values[portrait] ?: true, values[still] ?: false,
             values[speed] ?: 100, values[language] ?: "auto", values[larger] ?: false)
     }
 
     suspend fun save(value: Preferences) {
         context.settings.edit {
+            it[detail] = value.detail.name
             it[portrait] = value.portrait
             it[still] = value.still
             it[speed] = value.speed
@@ -62,11 +66,18 @@ internal fun Choices(vararg labels: Pair<String, Boolean>, select: (Int) -> Unit
 internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, close: () -> Unit) {
     Panel("Settings", close) {
         Label("Appearance")
-        Choices("Hologram" to prefs.portrait, "Robot" to !prefs.portrait) {
+        Choices("Humanoid" to prefs.portrait, "Robot" to !prefs.portrait) {
             chat.configure(prefs.copy(portrait = it == 0))
         }
         Choices("Animated" to !prefs.still, "Still" to prefs.still) {
             chat.configure(prefs.copy(still = it == 1))
+        }
+        if (prefs.portrait) {
+            Label("Surface detail")
+            Choices(*Detail.entries.map { it.label to (prefs.detail == it) }.toTypedArray()) {
+                chat.configure(prefs.copy(detail = Detail.entries[it]))
+            }
+            Label("Auto adapts to your phone. Smooth uses the 3D surface alone. Drag to turn, pinch to zoom and double-tap to reset.", color = Soft)
         }
         Label("Conversation text")
         Choices("Standard" to !prefs.largerText, "Larger" to prefs.largerText) {
