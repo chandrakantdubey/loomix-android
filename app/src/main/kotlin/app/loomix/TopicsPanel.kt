@@ -54,6 +54,8 @@ internal fun TopicsPanel(state: ConversationState, chat: Conversation, close: ()
             Action("Forget note", full, tint = Apricot) { chat.saveNote(""); close() }
         }
         Label("Next request", bold = true)
+        if (state.toolsEnabled) Label("Sarvam can request one tool. Translation shares an excerpt of the new message. " +
+            "The result goes back to Sarvam with this context. Checklist edits stay here unless added to a message.", color = Soft)
         Label("Companion · ${state.name.ifEmpty { "Unnamed" }}")
         Label("Note · " + if (state.local != null || state.shareNote)
             topic.note.ifBlank { "None" } else "Excluded")

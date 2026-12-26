@@ -12,12 +12,14 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun ReplyPanel(state: ConversationState, chat: Conversation, close: () -> Unit) {
-    val reply = state.turns.lastOrNull()?.reply ?: return
+    val turn = state.turns.lastOrNull() ?: return
+    val reply = turn.reply
+    val checklist = turn.workspace as? WorkspaceCard.Plan
     val tools = remember(reply) { proposals(reply) }
-    val plan = tools.filterIsInstance<Proposal.Plan>().firstOrNull()
+    val plan = checklist?.let { Proposal.Plan(it.steps) } ?: tools.filterIsInstance<Proposal.Plan>().firstOrNull()
     val focus = tools.filterIsInstance<Proposal.Highlight>().firstOrNull()?.text
     val links = tools.filterIsInstance<Proposal.Source>()
-    var sheet by remember(reply) { mutableStateOf(Worksheet(plan?.steps.orEmpty())) }
+    var sheet by remember(turn) { mutableStateOf(Worksheet(plan?.steps.orEmpty(), checklist?.completed.orEmpty())) }
     var undo by remember(reply) { mutableStateOf<Worksheet?>(null) }
     var quote by remember(reply) { mutableStateOf(focus ?: reply.take(240)) }
     val context = LocalContext.current
@@ -35,7 +37,8 @@ internal fun ReplyPanel(state: ConversationState, chat: Conversation, close: () 
     }
 
     Panel(if (plan == null) "Work with this reply" else "Review plan", close) {
-        Label("Changes here stay in this panel until you add them to your draft.", color = Soft)
+        Label(if (checklist == null) "Changes here stay in this panel until you add them to your draft."
+            else "Save edits for this session or add them to a draft to share them.", color = Soft)
         if (plan != null) {
             Label("${sheet.completed.size} of ${sheet.lines.size} done", color = Mint)
             sheet.lines.forEachIndexed { index, line ->
@@ -52,6 +55,11 @@ internal fun ReplyPanel(state: ConversationState, chat: Conversation, close: () 
                 }
             }
             Action("Undo", enabled = undo != null) { undo?.let { sheet = it }; undo = null }
+            if (checklist != null) Action("Save checklist", full, primary = true,
+                enabled = sheet.lines.none { it.isBlank() }) {
+                chat.updatePlan(turn, sheet.lines, sheet.completed)
+                close()
+            }
             Append(sheet.summary())
         }
         Label("Highlight", color = Mint, bold = true)

@@ -4,7 +4,7 @@ Loomix is a local-first Android companion. Choose a name, keep a note for someth
 
 | Build | Available today |
 |---|---|
-| Personal debug | On-device Qwen text, optional Sarvam text over HTTPS or a USB gateway, and opt-in direct Sarvam speech |
+| Personal debug | On-device Qwen text, optional Sarvam text over HTTPS or a USB gateway, and opt-in direct Sarvam speech and workspace tools |
 | Unsigned release | On-device Qwen text after model import, naming, local notes and offline drafting. Internet and microphone permissions are absent. |
 
 The companion assembles from small 3D cells that follow a moving face, neck and shoulders. Voice uses complete utterances and short playback segments. Raw conversations do not survive process death. See [verification and limitations](docs/verification.md) and [privacy and security](SECURITY.md).
@@ -21,7 +21,7 @@ Tap the humanoid to direct its gaze. Drag to rotate the view, pinch to zoom and 
 
 **Surface detail** defaults to Auto. On OpenGL ES 3 it starts with 12,288 cells and reduces detail on slow frames. Low, Medium and High request 4,096, 12,288 and 24,576 cells respectively. Low-memory devices, battery saver, elevated thermal status and local generation can limit detail to Low. Smooth keeps the face and its movements without the cells. This is also the OpenGL ES 2 path. To rebuild the cell attachments from the bundled mesh, run `python3 tools/bake_cells.py`.
 
-Open **Workspace** and choose **Make a plan** or **Compare options** to add details to your draft. The panels work with cloud replies off. After a reply, tap **Minimize** to keep the latest answer in view and give the character more space. Tap **Conversation** to read the full exchange.
+Open **Workspace** and choose **Make a plan** or **Compare options** to add details to your draft. The panels work with cloud replies off. The companion stays above the latest exchange while you scroll the answer below. After two exchanges, tap **History** for the thread and **Latest** to return.
 
 A numbered or bulleted list with 2–12 short items can open as **Review plan**. Check off steps, edit wording or undo the last change. Highlight a sentence and add it to your draft for a follow-up. These edits remain temporary until you add them to the draft. Opening a reply panel ends active voice. Links in model output are unverified and open in the browser only when you choose.
 
@@ -88,6 +88,20 @@ python3 tools/provision.py --env /path/to/.env --persona /path/to/companion.txt
 ```
 
 Tap **Cloud off → Connect directly**. The app can now reach Sarvam over HTTPS without USB. Direct replies arrive incrementally through [Sarvam chat completions](https://docs.sarvam.ai/api/token-factory/chat-completions). The phone shows a preview as text arrives. A dropped text stream leaves your draft intact. The USB gateway and local models return whole answers. Provisioning encrypts the key with the phone's public key before transfer. The private key stays in Android Keystore. The companion instructions are copied to app-private storage and sent with each request. Use only a personal key on a trusted debug device. A debugger can access the decrypted key while the app uses it. Choose **Remove key from phone** in the cloud panel to remove the installed credential.
+
+### Workspace tools on a personal phone
+
+With a key installed, choose **Cloud off → Connect with tools** or **Sarvam → Enable tools**. This also enables tools during direct voice sessions. **Sarvam + tools** shows when they’re available. Tap it to turn off tools or disconnect. Changing this setting starts a fresh request history. Earlier exchanges remain visible.
+
+Sarvam 105B can answer directly or request one of three actions. Try these with synthetic data.
+
+| Ask | What to look for |
+|---|---|
+| What is 257.25 times 13? | The phone computes the selected operation and shows the expression and result. Check the operands the model chose. |
+| Plan a photo walk in three steps. | Tap a step to mark it done. **Edit checklist → Save checklist** keeps edits for this session. **Add to draft** lets you share the changes on your next send. |
+| Translate into Hindi the words “The library opens at nine.” | [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) receives a matching excerpt from the latest message or transcript. The card shows both languages. |
+
+Tool selection varies with the request. A card indicates a completed action. An ordinary text reply can also contain arithmetic, lists or translated text. Tool calls send the result back to 105B for a follow-up answer and may incur extra [charges](https://www.sarvam.ai/api-pricing). Translation uses `sarvam-translate:v1` in formal mode with up to 1,000 characters. Only English to Hindi has been checked live. The USB gateway and on-device models do not use these tools.
 
 ### Voice on a personal phone
 

@@ -16,6 +16,10 @@ Keep the environment file and behavior instructions outside Git and readable onl
 
 Cloud text requests contain behavior instructions, the companion name, the current message, up to three eligible prior exchanges and the active note when sharing is enabled. Anything copied to the draft goes with the message. Switching providers resets eligible turn history. A user-entered message can contain sensitive information. There is no automatic personal-data redaction.
 
+**Connect with tools** allows direct Sarvam chat to request one calculation, checklist or translation per turn. The app validates the streamed call and its arguments before dispatch. Arithmetic runs on the phone. Only an exact excerpt from the current message or transcript can go to the translation endpoint. The follow-up chat request includes the previous request, the tool call and its result. It cannot request another action. These calls may incur charges. The model cannot use these tools to execute code, access files, open URLs or write saved notes.
+
+Cards and checklist edits stay in session memory. Later requests can include the assistant’s answer as usual. The app excludes the structured cards from later history. Edits you add to a draft go with that message.
+
 Opted-in direct voice additionally transmits speech segments for transcription and reply text for synthesis. Pronunciation can replace the name in that text. Opening a panel or leaving the activity ends capture. Cancellation cannot recall data that has already reached a provider. Use device-only text for material you want to keep on the phone.
 
 ## Local storage

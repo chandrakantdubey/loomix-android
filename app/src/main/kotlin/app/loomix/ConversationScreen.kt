@@ -5,12 +5,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,8 +24,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -47,9 +45,10 @@ fun ConversationScreen(conversation: Conversation) {
         else conversation.voiceError("Microphone unavailable. You can still type.")
     }
     var panel by remember { mutableStateOf<PanelType?>(null) }
-    var expanded by remember { mutableStateOf(true) }
+    var expanded by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    LaunchedEffect(state.topic.id) { expanded = true }
+    LaunchedEffect(state.topic.id) { expanded = false }
+    LaunchedEffect(voice.canInterrupt) { if (voice.canInterrupt) expanded = false }
     if (!state.ready) {
         Box(Modifier.fillMaxSize().background(Night), contentAlignment = Alignment.Center) {
             Label("Opening topics…")
@@ -86,47 +85,28 @@ fun ConversationScreen(conversation: Conversation) {
             }
             BoxWithConstraints(Modifier.weight(1f).padding(bottom = 14.dp)) {
                 val compact = maxHeight < 480.dp
-                val panelHeight = maxHeight * when {
-                    compact -> 1f
-                    panel == null -> .68f
-                    else -> .79f
+                val engaged = state.turns.isNotEmpty() || state.pending || voice.active
+                val hasWork = state.turns.lastOrNull()?.workspace != null
+                // Reserve the upper viewport independently of token count and scroll position.
+                val fraction = when {
+                    panel != null -> .29f
+                    compact -> .30f
+                    engaged && (expanded || hasWork) -> .36f
+                    engaged -> .43f
+                    else -> .59f
                 }
-                val small = panel != null || showThread || compact
+                val stage by animateDpAsState(maxHeight * fraction, tween(320), label = "Character height")
+                val reserve = if (panel != null) 100.dp else 156.dp
+                val height = minOf(stage, (maxHeight - reserve).coerceAtLeast(0.dp))
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Column(Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        val frame = Modifier.weight(1f, fill = false).fillMaxWidth().height(600.dp)
-                        val down = panel != null || state.draft.isNotEmpty() || showThread
-                        val prefs = state.preferences
-                        val offerName = state.name.isBlank() && !prefs.skipNaming
-                        if (prefs.portrait) Portrait(state, voice, down, prefs.still, frame)
-                        else Character(state, frame, down, voice, prefs.still)
-                        AnimatedVisibility(!small && !state.pending && !voice.active && state.turns.isEmpty()) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (state.topic.note.isNotBlank() && state.topic.valid(System.currentTimeMillis())) {
-                                    Action("Resume from your note", icon = Icons.Rounded.PlayArrow, primary = true) {
-                                        open(PanelType.Resume)
-                                    }
-                                    Action("Something else") { open(PanelType.Topics) }
-                                } else {
-                                    Label(if (offerName) "What will you call me?" else "What’s on your mind?",
-                                        Modifier.padding(top = 8.dp), size = 24, bold = true, center = true)
-                                }
-                                if (offerName) Rename("") { open(PanelType.Name) }
-                            }
-                        }
-                        if (state.pending && panel == null) {
-                            if (state.partialReply.isBlank()) {
-                                Label("Thinking…", Modifier.live().padding(8.dp), Mint, bold = true)
-                            } else {
-                                Label(state.partialReply, Modifier.padding(8.dp), lines = 4)
-                            }
-                        }
-                    }
+                    val frame = Modifier.fillMaxWidth().height(height)
+                    val down = panel != null || state.draft.isNotEmpty() || showThread || hasWork
+                    val prefs = state.preferences
+                    if (prefs.portrait) Portrait(state, voice, down, prefs.still, frame)
+                    else Character(state, frame, down, voice, prefs.still)
                     AnimatedContent(
                         panel,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = panelHeight),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
                         contentAlignment = Alignment.BottomCenter,
                         transitionSpec = {
                             (fadeIn(tween(220)) + slideInVertically(tween(300)) { it / 3 })
@@ -142,17 +122,16 @@ fun ConversationScreen(conversation: Conversation) {
                                 mic.launch(android.Manifest.permission.RECORD_AUDIO)
                             }, open = ::open) { open(null) }
                         } else {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.weight(1f, fill = false)) {
-                                    if (state.turns.isNotEmpty()) {
-                                        Transcript(state, expanded, { expanded = !expanded },
-                                            { open(PanelType.Name) }, { open(PanelType.Reply) })
+                            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                    when {
+                                        engaged -> ConversationFeed(state, voice, expanded, { expanded = !expanded },
+                                            { open(PanelType.Reply) }, conversation::updatePlan)
+                                        !compact -> Greeting(state, ::open)
                                     }
                                 }
-                                state.error?.let { Label(it, Modifier.live().padding(8.dp), Apricot) }
-                                if (voice.caption.isNotBlank()) {
-                                    Label(voice.caption, Modifier.fillMaxWidth().padding(vertical = 8.dp).live(),
-                                        color = Bright, size = if (state.preferences.largerText) 21 else 17, lines = 3)
+                                state.error?.let {
+                                    Label(it, Modifier.live().padding(6.dp), Apricot, size = 14, lines = 3)
                                 }
                                 if (voice.active) {
                                     Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -169,11 +148,11 @@ fun ConversationScreen(conversation: Conversation) {
                                         Action("End") { conversation.voice.end() }
                                     }
                                 } else if (!state.pending) {
-                                    CompanionActions(conversation.access?.debug == true, compact, ::open)
+                                    CompanionActions(conversation.access?.debug == true, compact || engaged, ::open)
                                 }
                                 Composer(state, conversation, { open(PanelType.Cloud) }) {
                                     focus.clearFocus()
-                                    expanded = true
+                                    expanded = false
                                     conversation.send()
                                 }
                             }
@@ -209,6 +188,7 @@ private fun Header(state: ConversationState, name: () -> Unit, settings: () -> U
             val color = if (state.assisted) Mint else Soft
             Box(Modifier.size(7.dp).background(color, CircleShape))
             Label(when {
+                state.toolsEnabled -> "Sarvam + tools"
                 state.assisted -> "Sarvam"
                 state.local != null -> if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f)
                     "Local" else "Local · ${state.local.label}"
@@ -274,51 +254,17 @@ private fun RowScope.Shortcut(title: String, icon: ImageVector, compact: Boolean
 }
 
 @Composable
-private fun Transcript(
-    state: ConversationState, expanded: Boolean, toggle: () -> Unit, rename: () -> Unit,
-    work: () -> Unit,
-) {
-    val list = rememberLazyListState()
-    val name = state.name.ifBlank { "Companion" }
-    val corners = RoundedCornerShape(24.dp)
-    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(corners)
-        .background(Surface).border(1.dp, Line, corners).animateContentSize(tween(280))) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Rename(name, rename) }
-            Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = toggle)
-                .heightIn(min = 48.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Label(if (expanded) "Minimize" else "Conversation", color = Soft, size = 14)
-                Glyph(if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp, Soft)
-            }
-        }
-        if (expanded) {
-            LazyColumn(Modifier.fillMaxWidth(), state = list,
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                items(state.turns) { turn ->
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Label(turn.question, Modifier.align(Alignment.End).padding(start = 22.dp)
-                            .background(Color(0xFF203C42), RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp), size = if (state.preferences.largerText) 21 else 16)
-                        Label(turn.reply, Modifier.live(), size = if (state.preferences.largerText) 22 else 17)
-                        if (turn === state.turns.last()) {
-                            val tools = remember(turn) { proposals(turn.reply) }
-                            Action(when {
-                                tools.any { it is Proposal.Plan } -> "Review plan"
-                                tools.any { it is Proposal.Source } -> "Review links"
-                                else -> "Highlight text"
-                            }, enabled = !state.pending, onClick = work)
-                        }
-                    }
-                }
-            }
-            LaunchedEffect(state.turns.size) { list.scrollToItem(state.turns.lastIndex) }
+private fun Greeting(state: ConversationState, open: (PanelType) -> Unit) {
+    val offerName = state.name.isBlank() && !state.preferences.skipNaming
+    Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (state.topic.note.isNotBlank() && state.topic.valid(System.currentTimeMillis())) {
+            Action("Resume from your note", icon = Icons.Rounded.PlayArrow, primary = true) { open(PanelType.Resume) }
+            Action("Something else") { open(PanelType.Topics) }
         } else {
-            Label(state.turns.last().reply, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
-                color = Soft, lines = 2)
+            Label(if (offerName) "What will you call me?" else "What’s on your mind?",
+                size = 24, bold = true, center = true)
         }
+        if (offerName) Rename("") { open(PanelType.Name) }
     }
 }
 

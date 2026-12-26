@@ -47,6 +47,7 @@ internal fun ConversationPanel(
             if (state.direct) {
                 Label("Your companion’s name and up to three recent exchanges go with each message.", color = Soft)
                 if (state.shareNote) Label("Your saved note is included.", color = Apricot)
+                if (state.toolsEnabled) Label("Tools are on. An excerpt of your transcript may go to Sarvam Translate.", color = Mint)
                 Action("Start cloud voice", Modifier.fillMaxWidth(), primary = true, onClick = startVoice)
             } else {
                 Label(if (conversation.access?.available() == true)
@@ -108,7 +109,17 @@ internal fun ConversationPanel(
                 }
             }
             if (device.available()) {
-                if (!state.direct) Action("Connect directly", Modifier.fillMaxWidth(), primary = true) {
+                Label("Workspace tools", bold = true)
+                Label("Allow one calculation, checklist or translation per turn. Sarvam Translate can receive an " +
+                    "exact excerpt of your latest message. Sarvam 105B gets the result for a follow-up reply. " +
+                    "Extra requests use your credits. Access ends when you disconnect.", color = Soft)
+                if (!state.toolsEnabled) Action(if (state.direct) "Enable tools" else "Connect with tools",
+                    Modifier.fillMaxWidth(), primary = true) {
+                    conversation.direct(tools = true)
+                    close()
+                }
+                if (!state.direct || state.toolsEnabled) Action(if (state.toolsEnabled) "Turn off tools" else "Connect directly",
+                    Modifier.fillMaxWidth()) {
                     conversation.direct()
                     close()
                 }
