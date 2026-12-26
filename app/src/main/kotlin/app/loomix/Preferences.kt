@@ -69,7 +69,7 @@ internal fun Choices(vararg labels: Pair<String, Boolean>, select: (Int) -> Unit
 internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, close: () -> Unit) {
     Panel("Settings", close) {
         Label("Appearance")
-        Choices("Humanoid" to prefs.portrait, "Robot" to !prefs.portrait) {
+        Choices("Hologram" to prefs.portrait, "Illustrated" to !prefs.portrait) {
             chat.configure(prefs.copy(portrait = it == 0))
         }
         Choices("Animated" to !prefs.still, "Still" to prefs.still) {

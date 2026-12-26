@@ -18,7 +18,7 @@ class ArticulationTest {
         assertEquals(0, pcm.position())
     }
 
-    @Test fun louderSyllablesStillChangeTheJaw() {
+    @Test fun louderSyllablesStillChangeTheVoiceTrace() {
         fun shape(value: Short) = articulation(ShortBuffer.wrap(ShortArray(FRAME) { value }), FRAME - 1)
         assertTrue(shape(9000).amplitude > shape(6000).amplitude)
         assertTrue(shape(Short.MAX_VALUE).amplitude < 1f)

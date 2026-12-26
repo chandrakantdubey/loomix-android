@@ -32,7 +32,7 @@ internal data class Camera(val yaw: Float = 0f, val pitch: Float = 0f, val zoom:
 
 internal data class Pose(
     val yaw: Float, val pitch: Float, val roll: Float,
-    val blink: Float, val jaw: Float, val brow: Float,
+    val blink: Float, val voiceLevel: Float, val eyeLift: Float,
     val eyeX: Float, val eyeY: Float, val breath: Float,
     val light: Float, val assembly: Float, val time: Float,
     val spread: Float = 0f,
@@ -48,9 +48,9 @@ internal class CompanionScene {
     private var yaw = 0f
     private var pitch = 0f
     private var roll = 0f
-    private var jaw = 0f
+    private var voiceLevel = 0f
     private var spread = 0f
-    private var eyebrow = 0f
+    private var eyeLift = 0f
     private var eyeX = 0f
     private var eyeY = 0f
     private var light = 0f
@@ -63,7 +63,7 @@ internal class CompanionScene {
         val t = (elapsed % 3600000L) * .001f
         val speaking = input.attention == Attention.Speaking
         if (!speaking && lastInput.attention == Attention.Speaking) {
-            jaw = 0f
+            voiceLevel = 0f
             spread = 0f
             interruptedUntil = now + 320
         }
@@ -71,7 +71,7 @@ internal class CompanionScene {
         if (input.still || elapsed >= 1150L || input.attention != Attention.Idle ||
             lookX != 0f || lookY != 0f) assembled = true
         if (input.still) {
-            jaw = 0f
+            voiceLevel = 0f
             spread = 0f
             return Pose(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, .25f, 1f, 0f)
         }
@@ -98,21 +98,21 @@ internal class CompanionScene {
         pitch += (-.028f - eyeY * .20f + nod + .018f * sin(t * 1.5f) - pitch) * k
         roll += ((if (thinking) .095f else .024f * sin(t * .9f)) - roll) * k
         val target = if (speaking) input.amplitude.coerceIn(0f, 1f) * .68f else 0f
-        jaw += (target - jaw) * (1f - exp(-dt * if (target > jaw) 34f else 19f))
+        voiceLevel += (target - voiceLevel) * (1f - exp(-dt * if (target > voiceLevel) 34f else 19f))
         val shape = if (speaking) input.spread.coerceIn(-1f, 1f) else 0f
         spread += (shape - spread) * (1f - exp(-dt * 23f))
-        eyebrow += ((if (thinking || listening) .55f else .11f + jaw * .38f) - eyebrow) * k
+        eyeLift += ((if (thinking || listening) .55f else .11f + voiceLevel * .38f) - eyeLift) * k
         light += ((when {
             listening -> .9f
             thinking -> .65f + .22f * sin(t * 5)
-            speaking -> .42f + jaw
+            speaking -> .42f + voiceLevel
             else -> .22f
         }) - light) * k
         val clock = t % 12.8f
         val blink = (1f - minOf(abs(clock - 2.8f), abs(clock - 7.65f),
             abs(clock - 11.1f)) * 8.7f).coerceAtLeast(0f)
         val assembly = if (assembled) 1f else elapsed / 1150f
-        return Pose(yaw, pitch, roll, blink, jaw, eyebrow, eyeX, eyeY,
+        return Pose(yaw, pitch, roll, blink, voiceLevel, eyeLift, eyeX, eyeY,
             .032f * sin(t * 1.65f), light, assembly, t, spread)
     }
 }

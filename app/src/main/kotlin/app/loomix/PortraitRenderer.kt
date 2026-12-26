@@ -35,7 +35,7 @@ private class Material(context: Context, particles: Boolean) {
         }
         attach(GL_VERTEX_SHADER, "portrait.vert")
         attach(GL_FRAGMENT_SHADER, "portrait.frag")
-        listOf("position", "normal", "closure", "jaw", "brow", "eye", "corner")
+        listOf("position", "normal", "joint", "corner")
             .forEachIndexed { i, name -> glBindAttribLocation(id, i, name) }
         glLinkProgram(id)
         val result = IntArray(1)
@@ -54,8 +54,8 @@ private class Material(context: Context, particles: Boolean) {
         glUniform2f(scale, aspectX, aspectY)
         glUniform4f(camera, view.yaw, view.pitch, view.zoom, radius)
         glUniform1f(spread, frame.spread)
-        glUniform4f(pose, frame.yaw, frame.pitch, frame.blink, frame.jaw)
-        glUniform4f(motion, frame.roll, frame.breath, frame.brow, frame.time)
+        glUniform4f(pose, frame.yaw, frame.pitch, frame.blink, frame.voiceLevel)
+        glUniform4f(motion, frame.roll, frame.breath, frame.eyeLift, frame.time)
         glUniform4f(focus, frame.eyeX, frame.eyeY, frame.light, frame.assembly)
     }
 }
@@ -113,7 +113,7 @@ internal class PortraitRenderer(
             glEnable(GL_DEPTH_TEST)
             glEnable(GL_BLEND)
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-            glClearColor(7f / 255, 10f / 255, 15f / 255, 1f)
+            glClearColor(2f / 255, 4f / 255, 9f / 255, 1f)
         } catch (failure: Exception) {
             surface = null
             Log.w("Portrait", "Using the alternate character", failure)
@@ -132,9 +132,9 @@ internal class PortraitRenderer(
 
     private fun attributes(buffer: Int, instanced: Boolean) {
         glBindBuffer(GL_ARRAY_BUFFER, buffers[buffer])
-        for (i in 0..5) {
+        for (i in 0..2) {
             glEnableVertexAttribArray(i)
-            glVertexAttribPointer(i, if (i == 5) 1 else 3, GL_FLOAT, false, STRIDE, i * 12)
+            glVertexAttribPointer(i, if (i == 2) 1 else 3, GL_FLOAT, false, STRIDE, i * 12)
             if (particles != null) glVertexAttribDivisor(i, if (instanced) 1 else 0)
         }
     }
@@ -170,14 +170,14 @@ internal class PortraitRenderer(
         cells.bind(pose, view, sx, sy, radius)
         attributes(2, true)
         glBindBuffer(GL_ARRAY_BUFFER, buffers[3])
-        glEnableVertexAttribArray(6)
-        glVertexAttribPointer(6, 4, GL_FLOAT, false, 16, 0)
+        glEnableVertexAttribArray(3)
+        glVertexAttribPointer(3, 4, GL_FLOAT, false, 16, 0)
         glEnable(GL_CULL_FACE)
         glDrawArraysInstanced(GL_TRIANGLES, 0, 36, detail.cells)
         glDisable(GL_CULL_FACE)
-        glDisableVertexAttribArray(6)
+        glDisableVertexAttribArray(3)
         if (glGetError() != GL_NO_ERROR) {
-            for (i in 0..5) glVertexAttribDivisor(i, 0)
+            for (i in 0..2) glVertexAttribDivisor(i, 0)
             particles = null
             policy = DetailPolicy(false, lowRam)
         }

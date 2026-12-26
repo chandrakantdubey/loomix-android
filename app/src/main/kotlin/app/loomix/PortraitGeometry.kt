@@ -3,7 +3,8 @@ package app.loomix
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-internal const val STRIDE = 64
+internal const val VERTEX_FLOATS = 7 // rest position, normal, joint
+internal const val STRIDE = VERTEX_FLOATS * 4
 
 internal class PortraitGeometry(mesh: ByteArray) {
     private val vertexCount: Int
@@ -33,13 +34,13 @@ internal class PortraitGeometry(mesh: ByteArray) {
         val source = FloatArray(vertices.capacity() / 4)
         vertices.asFloatBuffer().get(source)
         repeat(count) {
-            val a = (data.short.toInt() and 65535) * 16
-            val b = (data.short.toInt() and 65535) * 16
-            val c = (data.short.toInt() and 65535) * 16
+            val a = (data.short.toInt() and 65535) * VERTEX_FLOATS
+            val b = (data.short.toInt() and 65535) * VERTEX_FLOATS
+            val c = (data.short.toInt() and 65535) * VERTEX_FLOATS
             val u = data.get().toInt() and 255
             val v = data.get().toInt() and 255
             require(maxOf(a, b, c) < source.size && u + v <= 255)
-            for (i in 0..15) {
+            for (i in 0 until VERTEX_FLOATS) {
                 out.putFloat((source[a + i] * (255 - u - v) + source[b + i] * u + source[c + i] * v) / 255f)
             }
         }

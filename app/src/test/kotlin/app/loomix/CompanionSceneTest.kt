@@ -5,7 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CompanionSceneTest {
-    @Test fun onlyPlaybackDrivesTheJaw() {
+    @Test fun onlyPlaybackDrivesTheVoiceTrace() {
         val chat = ConversationState(pending = true, local = ModelPack.Small)
         fun input(phase: VoicePhase) = sceneInput(chat, VoiceState(phase, 1f), false, false)
         assertTrue(input(VoicePhase.Off).busyCpu)
@@ -16,7 +16,7 @@ class CompanionSceneTest {
         val scene = CompanionScene()
         for (phase in VoicePhase.entries) {
             val frame = scene.frame(phase.ordinal * 100L, input(phase))
-            assertEquals(phase == VoicePhase.Speaking, frame.jaw > 0f)
+            assertEquals(phase == VoicePhase.Speaking, frame.voiceLevel > 0f)
         }
     }
 
@@ -32,11 +32,11 @@ class CompanionSceneTest {
         assertEquals(1f, scene.frame(1500, idle).assembly)
         assertTrue(scene.frame(2800, idle).blink > .95f)
         val audio = SceneInput(Attention.Speaking, 1f)
-        assertTrue(scene.frame(2900, audio).jaw > .45f)
+        assertTrue(scene.frame(2900, audio).voiceLevel > .45f)
         val listening = SceneInput(Attention.Listening, 1f)
-        assertEquals(0f, scene.frame(2910, listening).jaw)
+        assertEquals(0f, scene.frame(2910, listening).voiceLevel)
         assertTrue(scene.frame(3010, listening, .8f, -.7f).eyeX > .3f)
-        assertTrue(scene.frame(3110, SceneInput(Attention.Thinking)).brow > .2f)
+        assertTrue(scene.frame(3110, SceneInput(Attention.Thinking)).eyeLift > .2f)
         assertTrue(scene.frame(3210, SceneInput(workspace = true)).eyeY < 0f)
     }
 
@@ -67,16 +67,29 @@ class CompanionSceneTest {
         assertEquals(Detail.Low, policy.select(SceneInput(), false))
     }
 
+    @Test fun hologramHasASeparateHeadNeckCollarAndShoulders() {
+        val mesh = PortraitGeometry(File("src/main/assets/portrait.mesh").readBytes())
+        val vertices = mesh.vertices.asFloatBuffer()
+        val regions = mutableSetOf<Int>()
+        while (vertices.hasRemaining()) {
+            repeat(3) { assertTrue(vertices.get().isFinite()) }
+            val lengthSquared = (1..3).sumOf { val v = vertices.get().toDouble(); v * v }
+            assertEquals(1.0, lengthSquared, .001)
+            regions += vertices.get().toInt()
+        }
+        assertEquals((-1..5).toSet(), regions)
+    }
+
     @Test fun everyCellTracksAValidTriangle() {
         val assets = File("src/main/assets")
         val mesh = PortraitGeometry(assets.resolve("portrait.mesh").readBytes())
         val data = assets.resolve("portrait.cells").readBytes()
         val points = mesh.instances(data, Detail.High.cells).asFloatBuffer()
-        assertEquals(24576 * 16, points.remaining())
+        assertEquals(24576 * VERTEX_FLOATS, points.remaining())
         while (points.hasRemaining()) {
-            repeat(15) { assertTrue(points.get().isFinite()) }
+            repeat(6) { assertTrue(points.get().isFinite()) }
             val region = points.get()
-            assertTrue(region == 0f || region == 2f)
+            assertTrue(region == 0f || region == 3f || region == 4f)
         }
         assertThrows(IllegalArgumentException::class.java) { mesh.instances(data.copyOf(8), 1) }
     }
