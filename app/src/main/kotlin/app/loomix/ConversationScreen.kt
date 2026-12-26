@@ -157,7 +157,13 @@ fun ConversationScreen(conversation: Conversation) {
                                 if (voice.active) {
                                     Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Label(voice.phase.caption, Modifier.weight(1f).live(), Mint, size = 14)
+                                        Column(Modifier.weight(1f).heightIn(min = 48.dp)
+                                            .clickable(enabled = voice.canInterrupt, role = Role.Button,
+                                                onClickLabel = "Interrupt", onClick = conversation.voice::interrupt),
+                                            verticalArrangement = Arrangement.Center) {
+                                            Label(voice.phase.caption, Modifier.live(), Mint, size = 14)
+                                            if (voice.canInterrupt) Label("Tap to interrupt", color = Soft, size = 13)
+                                        }
                                         Action(if (voice.phase == VoicePhase.Muted) "Resume" else "Mute",
                                             onClick = conversation.voice::mute)
                                         Action("End") { conversation.voice.end() }

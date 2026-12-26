@@ -13,6 +13,7 @@ uniform mediump vec4 motion; // roll, breath, brow, time
 uniform vec4 camera; // orbit, elevation, zoom, cell size
 uniform mediump vec4 focus;  // eyes, attention, assembly
 uniform vec2 scale;
+uniform float spread;
 
 varying mediump vec3 p;
 varying mediump vec3 n;
@@ -35,6 +36,11 @@ void main() {
         return;
     }
     vec3 v = position + closure * pose.z + jaw * pose.w + brow * motion.z;
+    // Bend the mouth corners and project rounded lips on the mesh and attached cells.
+    float mouth = (1. - smoothstep(.16,.32,abs(position.x))) *
+        (1. - smoothstep(.06,.17,abs(position.y+1.61))) * smoothstep(.99,1.20,position.z);
+    v.x += position.x * mouth * .22 * spread;
+    v.z += mouth * .046 * max(0.,-spread);
     // Seat the lower shell against the nape during turns.
     if (eye > 1.5) v.z += .45 * smoothstep(1.17,1.78,-v.y) * (1.-smoothstep(-.23,.0,v.z));
     vec3 N = normalize(normal);

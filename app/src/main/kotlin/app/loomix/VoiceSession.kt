@@ -24,8 +24,13 @@ data class VoiceState(
     val phase: VoicePhase = VoicePhase.Off,
     val amplitude: Float = 0f,
     val caption: String = "",
+    val spread: Float = 0f,
 ) {
     val active get() = phase != VoicePhase.Off
+    val canInterrupt get() = when (phase) {
+        VoicePhase.Finalizing, VoicePhase.Thinking, VoicePhase.Preparing, VoicePhase.Speaking -> true
+        else -> false
+    }
 }
 
 class VoiceSession(private val scope: CoroutineScope, private val chat: Conversation) {
@@ -34,6 +39,7 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
     private var capture: Job? = null
     private var turn: Job? = null
     private var speaker: AudioTrack? = null
+    private var ducked = false
     private var session = 0L
     private var generation = 0L
     private var muted = false
@@ -47,15 +53,19 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
 
     fun interrupt() {
         generation++
-        turn?.cancel()
-        turn = null
+        // A cancellation on Main.immediate can release the track inline.
+        // Silence and flush it while we still own it.
         speaker?.run {
+            runCatching { setVolume(0f) }
             runCatching {
                 pause()
                 flush()
             }
         }
         speaker = null
+        ducked = false
+        turn?.cancel()
+        turn = null
         if (state.value.active && !muted) phase(VoicePhase.Listening)
     }
 
@@ -158,6 +168,12 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                     chat.cancelText()
                     phase(VoicePhase.Hearing)
                 }
+                speaker?.let { track ->
+                    if (ducked != detector.duckPlayback) {
+                        ducked = detector.duckPlayback
+                        track.setVolume(if (ducked) .22f else 1f)
+                    }
+                }
                 if (clip != null) process(clip, speech)
             }
         } finally {
@@ -226,16 +242,21 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
     }
 
     private suspend fun play(bytes: ByteArray, part: String) {
+        if (bytes.isEmpty() || bytes.size % 2 != 0) throw ReplyFailure("Invalid speech audio.")
         val pcm = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val minimum = AudioTrack.getMinBufferSize(16000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val track = AudioTrack.Builder().setAudioAttributes(attributes)
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setSampleRate(16000).build())
-            .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(8192).build()
+            .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(maxOf(minimum, 4096)).build()
         speaker = track
         try {
+            // Some routes wait for a full buffer, even when the whole clip is shorter.
+            // Pad only the queue. Completion and facial movement stop at the original end.
+            val padding = ByteArray((track.bufferSizeInFrames * 2 - bytes.size).coerceAtLeast(0))
             var written = 0
+            var padded = 0
             track.play()
-            val window = ShortArray(FRAME)
             withTimeoutOrNull(5000L + pcm.limit() / 16) {
                 while (isActive) {
                     if (written < bytes.size) {
@@ -243,19 +264,25 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                             AudioTrack.WRITE_NON_BLOCKING)
                         check(result >= 0)
                         written += result
+                    } else if (padded < padding.size) {
+                        val result = track.write(padding, padded, padding.size - padded, AudioTrack.WRITE_NON_BLOCKING)
+                        check(result >= 0)
+                        padded += result
                     }
                     val position = track.playbackHeadPosition
                     if (position >= pcm.limit()) break
-                    if (position > 0 && position + FRAME <= pcm.limit()) {
-                        pcm.position(position)
-                        pcm.get(window)
-                        status.value = VoiceState(VoicePhase.Speaking, (level(window) / 5500f).coerceAtMost(1f), part)
+                    if (position > 0) {
+                        val shape = articulation(pcm, position)
+                        status.value = VoiceState(VoicePhase.Speaking, shape.amplitude, part, shape.spread)
                     }
                     delay(16)
                 }
             } ?: throw ReplyFailure("Playback stalled. Tap Talk to resume.")
         } finally {
-            if (speaker === track) speaker = null
+            if (speaker === track) {
+                speaker = null
+                ducked = false
+            }
             track.release()
         }
     }

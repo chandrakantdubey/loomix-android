@@ -15,6 +15,7 @@ import kotlin.math.exp
 private class Material(context: Context, particles: Boolean) {
     private val id = glCreateProgram()
     private val pose: Int
+    private val spread: Int
     private val motion: Int
     private val camera: Int
     private val focus: Int
@@ -40,6 +41,7 @@ private class Material(context: Context, particles: Boolean) {
         val result = IntArray(1)
         glGetProgramiv(id, GL_LINK_STATUS, result, 0)
         check(result[0] == GL_TRUE) { glGetProgramInfoLog(id) }
+        spread = glGetUniformLocation(id, "spread")
         pose = glGetUniformLocation(id, "pose")
         motion = glGetUniformLocation(id, "motion")
         camera = glGetUniformLocation(id, "camera")
@@ -51,6 +53,7 @@ private class Material(context: Context, particles: Boolean) {
         glUseProgram(id)
         glUniform2f(scale, aspectX, aspectY)
         glUniform4f(camera, view.yaw, view.pitch, view.zoom, radius)
+        glUniform1f(spread, frame.spread)
         glUniform4f(pose, frame.yaw, frame.pitch, frame.blink, frame.jaw)
         glUniform4f(motion, frame.roll, frame.breath, frame.brow, frame.time)
         glUniform4f(focus, frame.eyeX, frame.eyeY, frame.light, frame.assembly)

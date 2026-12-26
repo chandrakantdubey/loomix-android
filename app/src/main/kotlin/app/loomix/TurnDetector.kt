@@ -17,6 +17,9 @@ internal class TurnDetector {
     private var quiet = 0
     private var floor = 100f
 
+    // Attenuate only while confirming a possible interruption.
+    val duckPlayback get() = count == 0 && loud in 2..4
+
     fun reset() {
         count = 0
         loud = 0
@@ -47,7 +50,10 @@ internal class TurnDetector {
             count += FRAME
             quiet = if (volume < threshold * .7f) quiet + 1 else 0
         }
-        if (quiet < 33 && count < samples.size) return null
+        // Give short utterances a little more time for a hesitation.
+        val speechSamples = count - lead.size - quiet * FRAME
+        val silenceFrames = if (speechSamples < 16000) 30 else 24
+        if (quiet < silenceFrames && count < samples.size) return null
         return samples.copyOf(count).also { reset() }
     }
 }

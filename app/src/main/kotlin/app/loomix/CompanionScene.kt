@@ -18,6 +18,7 @@ internal data class SceneInput(
     val busyCpu: Boolean = false,
     val still: Boolean = false,
     val detail: Detail = Detail.Auto,
+    val spread: Float = 0f,
 )
 
 internal data class Camera(val yaw: Float = 0f, val pitch: Float = 0f, val zoom: Float = 1f) {
@@ -34,6 +35,7 @@ internal data class Pose(
     val blink: Float, val jaw: Float, val brow: Float,
     val eyeX: Float, val eyeY: Float, val breath: Float,
     val light: Float, val assembly: Float, val time: Float,
+    val spread: Float = 0f,
 )
 
 // Only the renderer advances this clock. No messages or credentials cross the scene boundary.
@@ -47,6 +49,7 @@ internal class CompanionScene {
     private var pitch = 0f
     private var roll = 0f
     private var jaw = 0f
+    private var spread = 0f
     private var eyebrow = 0f
     private var eyeX = 0f
     private var eyeY = 0f
@@ -61,6 +64,7 @@ internal class CompanionScene {
         val speaking = input.attention == Attention.Speaking
         if (!speaking && lastInput.attention == Attention.Speaking) {
             jaw = 0f
+            spread = 0f
             interruptedUntil = now + 320
         }
         lastInput = input
@@ -68,6 +72,7 @@ internal class CompanionScene {
             lookX != 0f || lookY != 0f) assembled = true
         if (input.still) {
             jaw = 0f
+            spread = 0f
             return Pose(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, .25f, 1f, 0f)
         }
         val listening = input.attention == Attention.Listening
@@ -94,6 +99,8 @@ internal class CompanionScene {
         roll += ((if (thinking) .095f else .024f * sin(t * .9f)) - roll) * k
         val target = if (speaking) input.amplitude.coerceIn(0f, 1f) * .68f else 0f
         jaw += (target - jaw) * (1f - exp(-dt * if (target > jaw) 34f else 19f))
+        val shape = if (speaking) input.spread.coerceIn(-1f, 1f) else 0f
+        spread += (shape - spread) * (1f - exp(-dt * 23f))
         eyebrow += ((if (thinking || listening) .55f else .11f + jaw * .38f) - eyebrow) * k
         light += ((when {
             listening -> .9f
@@ -106,7 +113,7 @@ internal class CompanionScene {
             abs(clock - 11.1f)) * 8.7f).coerceAtLeast(0f)
         val assembly = if (assembled) 1f else elapsed / 1150f
         return Pose(yaw, pitch, roll, blink, jaw, eyebrow, eyeX, eyeY,
-            .032f * sin(t * 1.65f), light, assembly, t)
+            .032f * sin(t * 1.65f), light, assembly, t, spread)
     }
 }
 

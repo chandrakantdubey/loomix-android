@@ -34,6 +34,7 @@ internal fun sceneInput(state: ConversationState, voice: VoiceState, down: Boole
             else -> Attention.Idle
         },
         amplitude = voice.amplitude,
+        spread = voice.spread,
         workspace = down,
         busyCpu = state.local != null && state.pending,
         still = still,

@@ -57,6 +57,9 @@ void main() {
         float lips = band(y-1.61+.62*x*x,.11)*band(x,.255);
         color = mix(color,color*vec3(.67,.53,.62),lips);
         color *= 1.-.74*band(y-1.628+.84*x*x,.024)*band(x,.235);
+        float inner = (1.-smoothstep(1.343,1.384,p.z+.9*x*x)) *
+            (1.-smoothstep(.067,.129,abs(y-1.65))) * (1.-smoothstep(.14,.21,x));
+        color = mix(color,vec3(.075,.085,.12),inner*smoothstep(.015,.12,pose.w));
     }
     float temple = smoothstep(.44,.65,x);
     float plate = y - .82*x*x + .8*p.z;

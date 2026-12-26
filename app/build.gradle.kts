@@ -19,6 +19,7 @@ android {
         applicationId = "app.loomix"
         minSdk = 26
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 1
         versionName = "0.1"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
@@ -49,6 +50,8 @@ dependencies {
     implementation(libs.viewmodel)
     implementation(libs.coroutines)
     implementation(libs.okhttp)
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.test.junit)
     testImplementation(libs.junit)
     testImplementation(libs.json)
 }

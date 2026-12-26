@@ -18,10 +18,25 @@ class TurnDetectorTest {
     @Test fun sustainedSpeechInterruptsOnceAndIncludesTheFirstFrame() {
         var starts = 0
         repeat(15) { assertNull(detector.accept(loud, true) { starts++ }) }
-        repeat(32) { assertNull(detector.accept(quiet, false) { fail() }) }
+        repeat(29) { assertNull(detector.accept(quiet, false) { fail() }) }
         val input = detector.accept(quiet, false) { fail() }!!
         assertEquals(1, starts)
         assertEquals(15 * FRAME, input.count { it > 0 })
+    }
+
+    @Test fun probableInterruptionDucksBeforeConfirmationAndRecoversOnNoise() {
+        detector.accept(loud, true) { fail() }
+        assertFalse(detector.duckPlayback)
+        detector.accept(loud, true) { fail() }
+        assertTrue(detector.duckPlayback)
+        detector.accept(quiet, true) { fail() }
+        assertFalse(detector.duckPlayback)
+    }
+
+    @Test fun longerTurnsEndAfter480MillisecondsOfSilence() {
+        repeat(65) { detector.accept(loud, false) {} }
+        repeat(23) { assertNull(detector.accept(quiet, false) { fail() }) }
+        assertNotNull(detector.accept(quiet, false) { fail() })
     }
 
     @Test fun muteDiscardsPreRoll() {
