@@ -117,7 +117,11 @@ fun ConversationScreen(conversation: Conversation) {
                             }
                         }
                         if (state.pending && panel == null) {
-                            Label("Thinking…", Modifier.live().padding(8.dp), Mint, bold = true)
+                            if (state.partialReply.isBlank()) {
+                                Label("Thinking…", Modifier.live().padding(8.dp), Mint, bold = true)
+                            } else {
+                                Label(state.partialReply, Modifier.padding(8.dp), lines = 4)
+                            }
                         }
                     }
                     AnimatedContent(

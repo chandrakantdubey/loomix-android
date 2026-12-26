@@ -10,6 +10,7 @@ import android.os.Looper
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -178,28 +179,39 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                 ensureActive()
                 if (text.isBlank() || id != generation) return@launch
                 status.value = VoiceState(VoicePhase.Thinking, caption = text)
-                var response = chat.voiceReply(text)
-                ensureActive()
-                val prefs = chat.state.value.preferences
-                val profile = chat.state.value.profile
-                for (part in speechSegments(response.reply)) {
-                    status.value = VoiceState(VoicePhase.Preparing, caption = part)
-                    val spoken = profile.spokenText(part)
-                    val lang = when {
-                        prefs.language != "auto" -> prefs.language
-                        spoken.any { it in '\u0900'..'\u097F' } -> "hi-IN"
-                        else -> "en-IN"
+                coroutineScope {
+                    val response = chat.SpokenReply(text)
+                    val clauses = Channel<String>(capacity = 4)
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        try {
+                            response.generate { clauses.send(it) }
+                        } finally {
+                            clauses.close()
+                        }
                     }
-                    val bytes = speech.synthesize(spoken, lang, prefs.speed / 100.0)
-                    try {
+                    val prefs = chat.state.value.preferences
+                    val profile = chat.state.value.profile
+                    for (part in clauses) {
                         ensureActive()
-                        if (id != generation) return@launch
-                        output(bytes, part)
-                        ensureActive()
-                        if (id != generation) return@launch
-                        response = chat.recordPlayback(response, part)
-                    } finally {
-                        bytes.fill(0)
+                        status.value = VoiceState(VoicePhase.Preparing, caption = part)
+                        val spoken = profile.spokenText(part)
+                        val lang = when {
+                            prefs.language != "auto" -> prefs.language
+                            spoken.any { it in '\u0900'..'\u097F' } -> "hi-IN"
+                            else -> "en-IN"
+                        }
+                        val bytes = speech.synthesize(spoken, lang, prefs.speed / 100.0)
+                        try {
+                            ensureActive()
+                            if (id != generation) return@coroutineScope
+                            output(bytes, part)
+                            ensureActive()
+                            if (id != generation) return@coroutineScope
+                            response.played(part)
+                            phase(VoicePhase.Thinking)
+                        } finally {
+                            bytes.fill(0)
+                        }
                     }
                 }
             } catch (e: CancellationException) {

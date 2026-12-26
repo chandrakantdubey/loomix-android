@@ -64,7 +64,7 @@ class VoiceSessionTest {
     }
 
     @Test fun interruptedPlaybackKeepsGeneratedTextButOnlyFinishedSegmentsReachTheNextRequest() = runBlocking {
-        val first = "First point. ".repeat(4).trim()
+        val first = "A complete first sentence with a clear ending."
         val reply = first + "\n\n" + "Second point. ".repeat(12).trim()
         var context = emptyList<Turn>()
         val chat = Conversation(this) { Generator { _, history, _ ->
@@ -108,6 +108,42 @@ class VoiceSessionTest {
         assertEquals("Meera, Meera and Miranda.", profile.spokenText(text))
         assertEquals(text, profile.copy(name = "").spokenText(text))
         assertEquals("मीरा जी", Profile(name = "मिरा", pronunciation = "मीरा").spokenText("मिरा जी"))
+    }
+
+    @Test fun speechStartsBeforeGenerationEndsAndInterruptDiscardsTheTail() = runBlocking {
+        val first = "This sentence is ready for speech."
+        var cancelled = false
+        val chat = Conversation(this) {
+            StreamGenerator {
+                try {
+                    emit(first.dropLast(1))
+                    emit(". Next")
+                    awaitCancellation()
+                } finally {
+                    cancelled = true
+                }
+            }
+        }
+        chat.enable("1234567890")
+        val heard = mutableListOf<String>()
+        chat.voice.process(shortArrayOf(1), Audio()) { _, part -> heard.add(part) }
+        yield()
+        assertEquals(listOf(first), heard)
+        assertEquals(first + " Next", chat.state.value.turns.single().reply)
+        chat.voice.interrupt()
+        yield()
+        assertTrue(cancelled)
+        assertEquals(first, chat.state.value.history().single().reply)
+        assertEquals("", chat.voice.state.value.caption)
+        chat.voice.end()
+    }
+
+    @Test fun incompleteWordsAndDecimalNumbersStayBuffered() {
+        val text = "The temperature is around 23."
+        assertTrue(speechSegments(text, final = false).none())
+        assertTrue(speechSegments(text + "75 degrees", final = false).none())
+        val sentence = text + "75 degrees."
+        assertEquals(listOf(sentence), speechSegments(sentence + " More", final = false).toList())
     }
 
     @Test fun playbackSegmentsPreserveUnicode() {

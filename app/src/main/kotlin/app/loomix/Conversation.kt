@@ -7,6 +7,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -37,6 +40,7 @@ data class ConversationState(
     val local: ModelPack? = null,
     val contextStart: Int = 0,
     val pending: Boolean = false,
+    val partialReply: String = "",
     val error: String? = null,
 ) {
     val name get() = profile.name
@@ -54,6 +58,9 @@ data class ConversationState(
 
 fun interface Generator {
     suspend fun reply(name: String, history: List<Turn>, question: String): String
+
+    fun chunks(name: String, history: List<Turn>, question: String): Flow<String> =
+        flow { emit(reply(name, history, question)) }
 }
 
 class ReplyFailure(val detail: String) : IOException(detail)
@@ -176,24 +183,53 @@ class Conversation(
         current.value = current.value.copy(error = message)
     }
 
-    internal suspend fun voiceReply(question: String): Turn {
-        val provider = generator ?: throw ReplyFailure("Choose a reply provider.")
-        val old = current.value
-        val reply = provider.reply(old.name, old.history(), old.input(question.take(1200)))
-        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-        val turn = Turn(question.take(1200), reply.trim(), playedUntil = 0)
-        current.value = current.value.copy(turns = old.turns + turn, error = null)
-        return turn
-    }
+    // Producer and playback run on the conversation dispatcher. Each response owns
+    // one immutable transcript entry whose generated and played ranges advance separately.
+    internal inner class SpokenReply(question: String) {
+        private val initial = current.value
+        private val prompt = question.take(1200)
+        private var entry: Turn? = null
 
-    internal fun recordPlayback(turn: Turn, part: String): Turn {
-        val state = current.value
-        if (state.turns.lastOrNull() !== turn) return turn
-        val start = turn.reply.indexOf(part, turn.playedUntil)
-        require(start >= 0 && turn.reply.substring(turn.playedUntil, start).isBlank())
-        val updated = turn.copy(playedUntil = start + part.length)
-        current.value = state.copy(turns = state.turns.dropLast(1) + updated)
-        return updated
+        suspend fun generate(enqueue: suspend (String) -> Unit) {
+            val provider = generator ?: throw ReplyFailure("Choose a reply provider.")
+            var queued = 0
+            val answer = StringBuilder()
+            suspend fun split(final: Boolean) {
+                for (part in speechSegments(answer.substring(queued), final)) {
+                    queued = answer.indexOf(part, queued) + part.length
+                    enqueue(part)
+                }
+            }
+            provider.chunks(initial.name, initial.history(), initial.input(prompt)).collect { text ->
+                currentCoroutineContext().ensureActive()
+                if (text.isEmpty()) return@collect
+                answer.append(text)
+                if (answer.isNotBlank()) {
+                    publish(Turn(prompt, answer.toString(), entry?.playedUntil ?: 0))
+                    split(false)
+                }
+            }
+            if (entry == null) throw ReplyFailure("No reply was returned.")
+            split(true)
+        }
+
+        private fun publish(updated: Turn) {
+            val state = current.value
+            check(state.topic.id == initial.topic.id)
+            val turns = if (entry == null) state.turns else {
+                check(state.turns.lastOrNull() === entry)
+                state.turns.dropLast(1)
+            }
+            current.value = state.copy(turns = turns + updated, error = null)
+            entry = updated
+        }
+
+        fun played(part: String) {
+            val turn = checkNotNull(entry)
+            val start = turn.reply.indexOf(part, turn.playedUntil)
+            require(start >= 0 && turn.reply.substring(turn.playedUntil, start).isBlank())
+            publish(turn.copy(playedUntil = start + part.length))
+        }
     }
 
     fun rename(name: String, pronunciation: String = "") {
@@ -257,7 +293,7 @@ class Conversation(
     internal fun cancelText() {
         request?.cancel()
         request = null
-        current.value = current.value.copy(pending = false)
+        current.value = current.value.copy(pending = false, partialReply = "")
     }
 
     fun send() {
@@ -269,12 +305,20 @@ class Conversation(
         current.value = old.copy(pending = true, error = null)
         request = scope.launch {
             try {
-                val reply = provider.reply(old.name, old.history(), old.input(question))
+                val answer = StringBuilder()
+                provider.chunks(old.name, old.history(), old.input(question)).collect {
+                    ensureActive()
+                    answer.append(it)
+                    current.value = current.value.copy(partialReply = answer.toString())
+                }
+                val reply = answer.toString().trim()
+                if (reply.isEmpty()) throw ReplyFailure("No reply was returned.")
                 ensureActive()
                 current.value = current.value.copy(
                     turns = old.turns + Turn(question, reply),
                     draft = "",
                     pending = false,
+                    partialReply = "",
                 )
             } catch (failure: IOException) {
                 ensureActive()
@@ -284,7 +328,7 @@ class Conversation(
                     else -> if (old.direct) "Can’t reach Sarvam. Check your connection."
                         else "Can’t reach the gateway. Check the USB connection."
                 }
-                current.value = current.value.copy(pending = false, error = message)
+                current.value = current.value.copy(pending = false, partialReply = "", error = message)
             }
         }
     }

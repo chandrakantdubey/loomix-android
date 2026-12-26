@@ -20,19 +20,22 @@ internal fun Profile.spokenText(text: String): String {
     return standalone.replace(text) { pronunciation }
 }
 
-internal fun speechSegments(reply: String) = sequence {
-    var remaining = reply.trim()
+internal fun speechSegments(reply: String, final: Boolean = true) = sequence {
+    var remaining = reply.trimStart()
     while (remaining.isNotEmpty()) {
         val limit = minOf(remaining.length, 150)
-        val cut = if (limit == remaining.length) limit else {
-            val end = remaining.take(limit)
-            val pause = end.indexOfAny(charArrayOf('.', '?', '!', '।', '\n'), 50)
-            when {
-                pause >= 0 -> pause + 1
-                end.lastIndexOf(' ') > 0 -> end.lastIndexOf(' ')
-                end.last().isHighSurrogate() -> limit - 1
-                else -> limit
-            }
+        val end = remaining.take(limit)
+        // Wait for the next character before committing a period split across deltas.
+        val pause = (24 until limit).firstOrNull { i ->
+            end[i] == '\n' || (end[i] in ".?!।" && remaining.getOrNull(i + 1)?.isWhitespace() == true)
+        }
+        val cut = when {
+            pause != null -> pause + 1
+            final && remaining.length <= limit -> limit
+            remaining.length <= limit -> break
+            end.lastIndexOf(' ') > 0 -> end.lastIndexOf(' ')
+            end.last().isHighSurrogate() -> limit - 1
+            else -> limit
         }
         yield(remaining.take(cut))
         remaining = remaining.drop(cut).trimStart()

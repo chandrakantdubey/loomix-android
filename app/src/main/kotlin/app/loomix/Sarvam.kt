@@ -4,6 +4,12 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.fold
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -20,7 +26,11 @@ class Sarvam(private val key: String, private val persona: String) : Generator {
         .readTimeout(35, TimeUnit.SECONDS)
         .build()
 
-    override suspend fun reply(name: String, history: List<Turn>, question: String): String {
+    override suspend fun reply(name: String, history: List<Turn>, question: String): String =
+        chunks(name, history, question).fold(StringBuilder()) { answer, text -> answer.append(text) }
+            .toString().trim()
+
+    override fun chunks(name: String, history: List<Turn>, question: String): Flow<String> = callbackFlow {
         val messages = JSONArray()
         fun add(role: String, text: String) {
             messages.put(JSONObject().put("role", role).put("content", text))
@@ -31,21 +41,46 @@ class Sarvam(private val key: String, private val persona: String) : Generator {
             add("assistant", it.reply)
         }
         add("user", question)
-        val response = post("v2/chat/completions", JSONObject()
+        val body = JSONObject()
             .put("model", "sarvam-105b-conversations").put("messages", messages)
             .put("max_tokens", 512).put("reasoning_effort", JSONObject.NULL)
-            .put("stream", false).jsonBody())
-        val answer = response.optJSONArray("choices")?.optJSONObject(0)
-            ?.optJSONObject("message")?.opt("content") as? String
-        return answer?.trim()?.takeIf { it.isNotEmpty() }
-            ?: throw ReplyFailure("Sarvam returned an empty reply.")
+            .put("stream", true).jsonBody()
+        val call = request("v2/chat/completions", body)
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) { close(e) }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use {
+                        readChatStream(it.checkedSource()) { text -> trySendBlocking(text).isSuccess }
+                    }
+                    close()
+                } catch (error: IOException) {
+                    close(error)
+                }
+            }
+        })
+        awaitClose { call.cancel() }
+    }.buffer(16)
+
+    private fun request(path: String, body: RequestBody) = client.newCall(
+        Request.Builder().url("https://api.sarvam.ai/$path")
+            .header("api-subscription-key", key).post(body).build()
+    )
+
+    private fun Response.checkedSource(): okio.BufferedSource {
+        when (code) {
+            200 -> Unit
+            401, 403 -> throw ReplyFailure("Sarvam denied access. Check your key.")
+            429 -> throw ReplyFailure("Sarvam request limit reached.")
+            else -> throw ReplyFailure("Sarvam could not complete this request ($code).")
+        }
+        return body?.source() ?: throw IOException()
     }
 
     internal suspend fun post(path: String, body: RequestBody): JSONObject =
         suspendCancellableCoroutine { result ->
-            val request = Request.Builder().url("https://api.sarvam.ai/$path")
-                .header("api-subscription-key", key).post(body).build()
-            val call = client.newCall(request)
+            val call = request(path, body)
             result.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) = result.resumeWithException(e)
@@ -53,13 +88,7 @@ class Sarvam(private val key: String, private val persona: String) : Generator {
                 override fun onResponse(call: Call, response: Response) {
                     try {
                         val data = response.use {
-                            when (it.code) {
-                                200 -> Unit
-                                401, 403 -> throw ReplyFailure("Sarvam denied access. Check your key.")
-                                429 -> throw ReplyFailure("Sarvam request limit reached.")
-                                else -> throw ReplyFailure("Sarvam could not complete this request (${it.code}).")
-                            }
-                            val source = it.body?.source() ?: throw IOException()
+                            val source = it.checkedSource()
                             if (source.request(8_388_609)) throw ReplyFailure("Response too large.")
                             JSONObject(source.readUtf8())
                         }

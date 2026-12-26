@@ -85,13 +85,13 @@ Launch the installed debug app once. On your computer create an environment file
 python3 tools/provision.py --env /path/to/.env --persona /path/to/companion.txt
 ```
 
-Tap **Cloud off → Connect directly**. The app can now reach Sarvam over HTTPS without USB. Provisioning encrypts the key with the phone's public key before transfer. The private key stays in Android Keystore. The companion instructions are copied to app-private storage and sent with each request. Use only a personal key on a trusted debug device. A debugger can access the decrypted key while the app uses it. Choose **Remove key from phone** in the cloud panel to remove the installed credential.
+Tap **Cloud off → Connect directly**. The app can now reach Sarvam over HTTPS without USB. Direct replies arrive incrementally through [Sarvam chat completions](https://docs.sarvam.ai/api/token-factory/chat-completions). The phone shows a preview as text arrives. A dropped text stream leaves your draft intact. The USB gateway and local models return whole answers. Provisioning encrypts the key with the phone's public key before transfer. The private key stays in Android Keystore. The companion instructions are copied to app-private storage and sent with each request. Use only a personal key on a trusted debug device. A debugger can access the decrypted key while the app uses it. Choose **Remove key from phone** in the cloud panel to remove the installed credential.
 
 ### Voice on a personal phone
 
-Connect directly, tap the microphone, review what gets sent and choose **Start cloud voice**. Grant microphone access for this session. The phone detects speech locally, then sends each finished utterance (up to 25 seconds) to Saaras v4. The transcript and reply appear together after generation. Bulbul v4 Flash reads the reply in short segments. This build uses completed audio clips and supports automatic turns. It does not provide partial transcripts.
+Connect directly, tap the microphone, review what gets sent and choose **Start cloud voice**. Grant microphone access for this session. The phone detects speech locally, then sends each finished utterance (up to 25 seconds) to Saaras v4. The final transcription appears while the model thinks. As the reply arrives, the phone queues up to four short text segments for Bulbul v4 Flash. Speech can start before generation finishes. Recognition and synthesis still use complete audio clips. Partial microphone transcripts are unavailable.
 
-Speak over playback to interrupt. The full generated answer stays visible. **Memory → Next request** shows the part included in follow-up context. Only segments that reached the end of playback count. The app omits a partially played segment, and skips that exchange if none finished. **Mute** stops capture and cancels the current voice turn. **End** or leaving the activity stops the session. The screen shows the final transcription while the reply is generated and the current speech segment during synthesis and playback. Opening a panel ends the session so the recording controls stay visible. A headset can help with speaker echo. The audio path has been checked with synthetic English and Hindi clips. Interruption and echo behavior on physical audio routes still need verification.
+Speak over playback to interrupt. The text received before cancellation stays visible. **Memory → Next request** shows the part included in follow-up context. Only segments that reached the end of playback count. The app omits a partially played segment, and skips that exchange if none finished. **Mute** stops capture and cancels the current voice turn. **End** or leaving the activity stops the session. The screen shows the final transcription while the reply is generated and the current speech segment during synthesis and playback. Opening a panel ends the session so the recording controls stay visible. A headset can help with speaker echo. The audio path has been checked with synthetic English and Hindi clips. Interruption and echo behavior on physical audio routes still need verification.
 
 ### USB gateway
 
@@ -105,10 +105,10 @@ adb -d reverse tcp:8787 tcp:8787
 python3 gateway/server.py --persona /path/to/companion.txt
 ```
 
-3. Tap **Set up**, enter the 10-digit phone code printed by the gateway and tap **Enable cloud**. Only **Send** starts a request. The code expires after one hour. Each gateway run allows up to 60 provider requests.
+3. Tap **Set up**, enter the 10-digit phone code printed by the gateway and tap **Enable cloud**. Only **Send** starts a request on this route. The code expires after one hour. Each gateway run allows up to 60 provider requests.
 4. Try a fictional example such as “I have three minutes for a talk. Can I cover 25 slides?” Follow up with a new constraint and check whether the answer changes.
 
-Each send includes the nickname, current message and up to three preceding exchanges from the active topic, plus the saved note when sharing is enabled. **Stop** cancels the phone request and discards late replies. An upstream request may still finish and be billed. To disable sending, tap **Sarvam 105B** and choose **Turn off cloud**.
+Each send includes the nickname, current message and up to three preceding exchanges from the active topic, plus the saved note when sharing is enabled. **Stop** cancels the phone request and discards late replies. An upstream request may still finish and be billed. To disable sending, tap **Sarvam** and choose **Turn off cloud**.
 
 The gateway listens on `127.0.0.1:8787` for local development. Only the debug manifest permits network access. Stop the gateway with Ctrl+C and run `adb reverse --remove tcp:8787` when finished.
 
