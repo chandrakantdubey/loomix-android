@@ -103,6 +103,8 @@ internal fun ManagePacks(chat: Conversation, device: DeviceAccess, refresh: () -
                 Action("Keep file") { remove = null }
             } else if (installed) {
                 Action("Remove ${pack.label}") { remove = pack }
+            } else if (!device.supports(pack)) {
+                Label("${pack.label} needs a 64-bit device.", color = Soft)
             } else {
                 Action("Import ${pack.label} · ${pack.bytes / 1000000} MB") {
                     selected = pack

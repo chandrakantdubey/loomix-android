@@ -14,6 +14,11 @@ enum class ModelPack(val label: String, val bytes: Long, internal val checksum: 
     Large("Qwen 1.5B", 1117320736,
         "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e");
 
+    internal fun supportedBy(process64: Boolean) = this == Small || process64
+
+    // Leave the system's low-memory reserve and room for the context and scratch buffers.
+    internal fun fits(available: Long, reserve: Long) = available - reserve >= bytes + 192L * 1024 * 1024
+
     fun file(directory: File) = File(directory, "${name.lowercase()}.gguf")
 }
 
@@ -50,6 +55,10 @@ internal class LocalModel(private val pack: ModelPack, private val access: Devic
             worker.execute {
                 if (!result.isActive) return@execute
                 val response = try {
+                    if (!access.canLoad(pack)) {
+                        result.resumeWithException(ReplyFailure("Not enough memory for this pack. Close other apps or choose a smaller model."))
+                        return@execute
+                    }
                     val file = pack.file(access.directory)
                     if (file.length() != pack.bytes) null else {
                         val persona = access.persona()

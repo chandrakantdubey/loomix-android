@@ -52,7 +52,9 @@ internal fun ConversationPanel(
         PanelType.Cloud -> Panel("Reply settings", close) {
             Label("On this phone")
             val device = conversation.access ?: return@Panel
-            fun installed() = ModelPack.entries.filter { it.file(device.directory).length() == it.bytes }
+            fun installed() = ModelPack.entries.filter {
+                device.supports(it) && it.file(device.directory).length() == it.bytes
+            }
             var packs by remember { mutableStateOf(installed()) }
             if (packs.isEmpty()) Label("Import a Qwen pack for offline replies.", color = Soft)
             packs.forEach { pack ->
