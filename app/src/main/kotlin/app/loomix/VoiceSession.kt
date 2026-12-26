@@ -53,6 +53,7 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
 
     fun interrupt() {
         generation++
+        chat.clearToolActivity()
         // A cancellation on Main.immediate can release the track inline.
         // Silence and flush it while we still own it.
         speaker?.run {
@@ -236,7 +237,10 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                 if (id == generation) end((e as? ReplyFailure)?.detail ?: "Voice unavailable. You can still type.")
             } finally {
                 clip.fill(0)
-                if (id == generation) phase(VoicePhase.Listening)
+                if (id == generation) {
+                    chat.clearToolActivity()
+                    phase(VoicePhase.Listening)
+                }
             }
         }
     }

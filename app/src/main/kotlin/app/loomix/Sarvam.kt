@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.fold
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -18,7 +19,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-class Sarvam(private val key: String, private val persona: String) : Generator {
+class Sarvam(private val key: String, private val persona: String) : ToolGenerator {
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
         .retryOnConnectionFailure(false)
@@ -30,29 +31,50 @@ class Sarvam(private val key: String, private val persona: String) : Generator {
         chunks(name, history, question).fold(StringBuilder()) { answer, text -> answer.append(text) }
             .toString().trim()
 
-    override fun chunks(name: String, history: List<Turn>, question: String): Flow<String> = callbackFlow {
+    override fun chunks(name: String, history: List<Turn>, question: String): Flow<String> =
+        stream(messages(name, history, question), false).map { (it as ChatPiece.Text).value }
+
+    override fun withTools(name: String, history: List<Turn>, question: String, original: String) =
+        toolConversation(messages(name, history, question, tools = true), original, ::stream) { payload ->
+            post("translate", payload.jsonBody()).opt("translated_text") as? String
+                ?: throw ReplyFailure("Sarvam returned no translation.")
+        }
+
+    private fun messages(name: String, history: List<Turn>, question: String, tools: Boolean = false): JSONArray {
         val messages = JSONArray()
         fun add(role: String, text: String) {
             messages.put(JSONObject().put("role", role).put("content", text))
         }
-        add("system", persona + "\n" + JSONObject().put("name", name))
+        val capabilities = if (tools) "\nUse calculate for arithmetic, create_plan for requested plans or " +
+            "checklists and translate_text for translating excerpts of the current message. " +
+            "After a tool returns, explain the result briefly. The user can see the tool output below you." else ""
+        add("system", persona + capabilities + "\n" + JSONObject().put("name", name))
         history.forEach {
             add("user", it.question)
             add("assistant", it.reply)
         }
         add("user", question)
+        return messages
+    }
+
+    private fun stream(messages: JSONArray, tools: Boolean): Flow<ChatPiece> = callbackFlow {
         val body = JSONObject()
             .put("model", "sarvam-105b-conversations").put("messages", messages)
             .put("max_tokens", 512).put("reasoning_effort", JSONObject.NULL)
-            .put("stream", true).jsonBody()
-        val call = request("v2/chat/completions", body)
+            .put("stream", true)
+        if (tools) body.put("tools", workspaceSchemas()).put("tool_choice", "auto")
+            .put("parallel_tool_calls", false)
+        val call = request("v2/chat/completions", body.jsonBody())
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) { close(e) }
 
             override fun onResponse(call: Call, response: Response) {
                 try {
                     response.use {
-                        readChatStream(it.checkedSource()) { text -> trySendBlocking(text).isSuccess }
+                        val tool = readChatStream(it.checkedSource(), tools) { text ->
+                            trySendBlocking(ChatPiece.Text(text)).isSuccess
+                        }
+                        if (tool != null) trySendBlocking(tool)
                     }
                     close()
                 } catch (error: IOException) {

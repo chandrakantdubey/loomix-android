@@ -16,13 +16,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class Turn(val question: String, val reply: String, val playedUntil: Int = reply.length) {
+data class Turn(
+    val question: String, val reply: String, val playedUntil: Int = reply.length,
+    val workspace: WorkspaceCard? = null,
+) {
     init { require(playedUntil in 0..reply.length) }
 
     // Keep generated text available to the reader without treating queued speech as played.
     internal fun forContext(): Turn? = when (playedUntil) {
         0 -> null
-        reply.length -> this
+        reply.length -> if (workspace == null) this else copy(workspace = null)
         else -> Turn(question, reply.take(playedUntil))
     }
 }
@@ -37,6 +40,8 @@ data class ConversationState(
     val draft: String = "",
     val assisted: Boolean = false,
     val direct: Boolean = false,
+    val toolsEnabled: Boolean = false,
+    val toolActivity: String? = null,
     val local: ModelPack? = null,
     val contextStart: Int = 0,
     val pending: Boolean = false,
@@ -183,6 +188,48 @@ class Conversation(
         current.value = current.value.copy(error = message)
     }
 
+    internal fun clearToolActivity() {
+        if (current.value.toolActivity != null) current.value = current.value.copy(toolActivity = null)
+    }
+
+    // A run belongs to its originating request. Only direct, opted-in turns have capabilities.
+    private inner class ResponseRun(val origin: ConversationState, val question: String) {
+        var card: WorkspaceCard? = null
+            private set
+
+        suspend fun collect(provider: Generator, output: suspend (String) -> Unit) {
+            val text = origin.input(question)
+            val history = origin.history()
+            if (!origin.direct || !origin.toolsEnabled || provider !is ToolGenerator) {
+                provider.chunks(origin.name, history, text).collect { output(it) }
+                return
+            }
+            provider.withTools(origin.name, history, text, question).collect { piece ->
+                currentCoroutineContext().ensureActive()
+                val state = current.value
+                check(state.topic.id == origin.topic.id && state.toolsEnabled && provider === generator)
+                when (piece) {
+                    is ReplyPiece.Text -> output(piece.value)
+                    is ReplyPiece.Working -> current.value = state.copy(toolActivity = piece.label)
+                    is ReplyPiece.Result -> {
+                        card = piece.card
+                        clearToolActivity()
+                    }
+                }
+            }
+        }
+    }
+
+    fun updatePlan(turn: Turn, steps: List<String>, completed: Set<Int>) {
+        val state = current.value
+        val plan = turn.workspace as? WorkspaceCard.Plan ?: return
+        if (state.pending || voice.state.value.active || state.turns.lastOrNull() !== turn ||
+            steps.size != plan.steps.size || steps.any { it.isBlank() || it.length > 240 } ||
+            completed.any { it !in steps.indices }) return
+        val updated = plan.copy(steps = steps.map(String::trim), completed = completed.toSet())
+        current.value = state.copy(turns = state.turns.dropLast(1) + turn.copy(workspace = updated))
+    }
+
     // Producer and playback run on the conversation dispatcher. Each response owns
     // one immutable transcript entry whose generated and played ranges advance separately.
     internal inner class SpokenReply(question: String) {
@@ -200,12 +247,13 @@ class Conversation(
                     enqueue(part)
                 }
             }
-            provider.chunks(initial.name, initial.history(), initial.input(prompt)).collect { text ->
+            val run = ResponseRun(initial, prompt)
+            run.collect(provider) { text ->
                 currentCoroutineContext().ensureActive()
                 if (text.isEmpty()) return@collect
                 answer.append(text)
                 if (answer.isNotBlank()) {
-                    publish(Turn(prompt, answer.toString(), entry?.playedUntil ?: 0))
+                    publish(Turn(prompt, answer.toString(), entry?.playedUntil ?: 0, run.card))
                     split(false)
                 }
             }
@@ -252,7 +300,7 @@ class Conversation(
         current.value = current.value.copy(assisted = true, direct = false, error = null)
     }
 
-    fun direct() {
+    fun direct(tools: Boolean = false) {
         val device = access ?: return
         disable()
         request = scope.launch {
@@ -261,9 +309,14 @@ class Conversation(
                 current.value = current.value.copy(error = "Provision the phone key again.")
                 return@launch
             }
-            generator = provider
-            current.value = current.value.copy(assisted = true, direct = true)
+            useDirect(provider, tools)
         }
+    }
+
+    internal fun useDirect(provider: ToolGenerator, tools: Boolean) {
+        check(generator == null)
+        generator = provider
+        current.value = current.value.copy(assisted = true, direct = true, toolsEnabled = tools)
     }
 
     fun local(pack: ModelPack) {
@@ -281,7 +334,7 @@ class Conversation(
         stop()
         generator = null
         parked.replaceAll { _, session -> session.copy(contextStart = session.turns.size) }
-        current.value = current.value.copy(assisted = false, direct = false, local = null, shareNote = false,
+        current.value = current.value.copy(assisted = false, direct = false, toolsEnabled = false, local = null, shareNote = false,
             contextStart = current.value.turns.size, error = null)
     }
 
@@ -293,7 +346,7 @@ class Conversation(
     internal fun cancelText() {
         request?.cancel()
         request = null
-        current.value = current.value.copy(pending = false, partialReply = "")
+        current.value = current.value.copy(pending = false, partialReply = "", toolActivity = null)
     }
 
     fun send() {
@@ -306,7 +359,8 @@ class Conversation(
         request = scope.launch {
             try {
                 val answer = StringBuilder()
-                provider.chunks(old.name, old.history(), old.input(question)).collect {
+                val run = ResponseRun(old, question)
+                run.collect(provider) {
                     ensureActive()
                     answer.append(it)
                     current.value = current.value.copy(partialReply = answer.toString())
@@ -315,10 +369,11 @@ class Conversation(
                 if (reply.isEmpty()) throw ReplyFailure("No reply was returned.")
                 ensureActive()
                 current.value = current.value.copy(
-                    turns = old.turns + Turn(question, reply),
+                    turns = old.turns + Turn(question, reply, workspace = run.card),
                     draft = "",
                     pending = false,
                     partialReply = "",
+                    toolActivity = null,
                 )
             } catch (failure: IOException) {
                 ensureActive()
@@ -328,7 +383,7 @@ class Conversation(
                     else -> if (old.direct) "Can’t reach Sarvam. Check your connection."
                         else "Can’t reach the gateway. Check the USB connection."
                 }
-                current.value = current.value.copy(pending = false, partialReply = "", error = message)
+                current.value = current.value.copy(pending = false, partialReply = "", toolActivity = null, error = message)
             }
         }
     }

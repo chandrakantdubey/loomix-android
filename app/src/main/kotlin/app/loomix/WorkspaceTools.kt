@@ -1,0 +1,187 @@
+package app.loomix
+
+import java.math.BigDecimal
+import java.math.MathContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import org.json.JSONTokener
+
+sealed interface WorkspaceCard {
+    data class Calculation(val expression: String, val value: String) : WorkspaceCard
+    data class Plan(val title: String, val steps: List<String>, val completed: Set<Int> = emptySet()) : WorkspaceCard
+    data class Translation(
+        val source: String, val target: String, val original: String, val translated: String,
+    ) : WorkspaceCard
+}
+
+sealed interface ReplyPiece {
+    data class Text(val value: String) : ReplyPiece
+    data class Working(val label: String) : ReplyPiece
+    data class Result(val card: WorkspaceCard) : ReplyPiece
+}
+
+interface ToolGenerator : Generator {
+    fun withTools(name: String, history: List<Turn>, question: String, original: String): Flow<ReplyPiece>
+}
+
+internal sealed interface ChatPiece {
+    data class Text(val value: String) : ChatPiece
+    data class Call(val id: String, val name: String, val arguments: String) : ChatPiece
+}
+
+internal val translationLanguages = mapOf(
+    "en-IN" to "English", "hi-IN" to "Hindi", "ta-IN" to "Tamil", "te-IN" to "Telugu",
+    "bn-IN" to "Bengali", "mr-IN" to "Marathi", "kn-IN" to "Kannada", "ml-IN" to "Malayalam",
+    "gu-IN" to "Gujarati", "pa-IN" to "Punjabi", "od-IN" to "Odia",
+)
+
+private val operators = mapOf("add" to "+", "subtract" to "−", "multiply" to "×", "divide" to "÷")
+
+internal fun workspaceSchemas(): JSONArray {
+    val schemas = JSONArray()
+    fun string() = JSONObject().put("type", "string")
+    fun options(values: Collection<String>) = string().put("enum", JSONArray(values))
+    fun define(name: String, description: String, vararg fields: Pair<String, JSONObject>) {
+        val params = JSONObject().put("type", "object").put("additionalProperties", false)
+            .put("properties", JSONObject(fields.toMap())).put("required", JSONArray(fields.map { it.first }))
+        val function = JSONObject().put("name", name).put("description", description).put("parameters", params)
+        schemas.put(JSONObject().put("type", "function").put("function", function))
+    }
+    define("calculate", "Evaluate one arithmetic operation on two signed decimals without units or commas.",
+        "operation" to options(operators.keys), "left" to string(), "right" to string())
+    define("create_plan", "Show an editable checklist for a requested plan. Use a short title and 2 to 8 concise steps.",
+        "title" to string().put("maxLength", 72),
+        "steps" to JSONObject().put("type", "array").put("minItems", 2).put("maxItems", 8)
+            .put("items", string().put("maxLength", 180)))
+    define("translate_text", "Translate an exact excerpt from the current user message when translation is requested. Copy text verbatim.",
+        "text" to string().put("maxLength", 1000), "source" to options(translationLanguages.keys),
+        "target" to options(translationLanguages.keys))
+    return schemas
+}
+
+private fun invalid(): Nothing = throw ReplyFailure("I couldn’t validate that tool request. Try rephrasing it.")
+
+private fun field(value: Any?, max: Int): String {
+    if (value !is String || value.length !in 1..max || value.isBlank() ||
+        value.any { it.isISOControl() && it != '\n' }) invalid()
+    return value.trim()
+}
+
+private val decimal = Regex("""-?[0-9]{1,18}(?:\.[0-9]{1,10})?""")
+
+internal suspend fun runTool(
+    call: ChatPiece.Call, original: String, translate: suspend (JSONObject) -> String,
+): WorkspaceCard {
+    // Bound recursion before using Android's recursive JSON parser, even for malformed input.
+    if (call.arguments.length > 8192 || call.arguments.count { it == '{' || it == '[' } > 64) invalid()
+    val args = try {
+        val parser = JSONTokener(call.arguments)
+        val value = parser.nextValue()
+        if (value !is JSONObject || parser.nextClean() != '\u0000') invalid()
+        value
+    } catch (_: JSONException) {
+        invalid()
+    }
+    fun requireKeys(vararg names: String) {
+        if (args.length() != names.size || !names.all(args::has)) invalid()
+    }
+    fun number(name: String): BigDecimal {
+        val text = field(args.opt(name), 30)
+        if (!decimal.matches(text)) invalid()
+        return BigDecimal(text)
+    }
+    return when (call.name) {
+        "calculate" -> {
+            requireKeys("left", "right", "operation")
+            val left = number("left")
+            val right = number("right")
+            val op = field(args.opt("operation"), 8)
+            val value = when (op) {
+                "add" -> left + right
+                "subtract" -> left - right
+                "multiply" -> left * right
+                "divide" -> {
+                    if (right.signum() == 0) throw ReplyFailure("Division by zero is undefined.")
+                    left.divide(right, MathContext.DECIMAL128)
+                }
+                else -> invalid()
+            }
+            WorkspaceCard.Calculation("${left.toPlainString()} ${operators.getValue(op)} ${right.toPlainString()}",
+                value.stripTrailingZeros().toPlainString())
+        }
+        "create_plan" -> {
+            requireKeys("title", "steps")
+            val items = args.optJSONArray("steps") ?: invalid()
+            if (items.length() !in 2..8) invalid()
+            val steps = List(items.length()) { field(items.opt(it), 180) }
+            if (steps.distinct().size != steps.size) invalid()
+            WorkspaceCard.Plan(field(args.opt("title"), 72), steps)
+        }
+        "translate_text" -> {
+            requireKeys("text", "source", "target")
+            val text = field(args.opt("text"), 1000)
+            val source = field(args.opt("source"), 5)
+            val target = field(args.opt("target"), 5)
+            if (text !in original || source !in translationLanguages || target !in translationLanguages ||
+                source == target) invalid()
+            currentCoroutineContext().ensureActive()
+            val result = translate(JSONObject().put("model", "sarvam-translate:v1").put("mode", "formal")
+                .put("input", text).put("source_language_code", source).put("target_language_code", target))
+            WorkspaceCard.Translation(source, target, text, field(result, 4000))
+        }
+        else -> invalid()
+    }
+}
+
+// The first request may choose one tool. The follow-up has no capabilities.
+internal fun toolConversation(
+    messages: JSONArray, original: String,
+    request: (JSONArray, Boolean) -> Flow<ChatPiece>,
+    translate: suspend (JSONObject) -> String,
+): Flow<ReplyPiece> = flow {
+    val preamble = StringBuilder()
+    var selected: ChatPiece.Call? = null
+    request(messages, true).collect { part ->
+        if (selected != null) invalid()
+        when (part) {
+            is ChatPiece.Text -> {
+                preamble.append(part.value)
+                emit(ReplyPiece.Text(part.value))
+            }
+            is ChatPiece.Call -> selected = part
+        }
+    }
+    val call = selected ?: return@flow
+    currentCoroutineContext().ensureActive()
+    val activity = when (call.name) {
+        "translate_text" -> "Translating with Sarvam"
+        "calculate" -> "Calculating on this phone"
+        "create_plan" -> "Preparing a checklist"
+        else -> invalid()
+    }
+    emit(ReplyPiece.Working(activity))
+    val card = runTool(call, original, translate)
+    currentCoroutineContext().ensureActive()
+    emit(ReplyPiece.Result(card))
+    val result = when (card) {
+        is WorkspaceCard.Calculation -> JSONObject().put("expression", card.expression).put("result", card.value)
+        is WorkspaceCard.Plan -> JSONObject().put("checklist", card.title).put("steps", JSONArray(card.steps))
+        is WorkspaceCard.Translation -> JSONObject().put("translated_text", card.translated)
+    }
+    val function = JSONObject().put("name", call.name).put("arguments", call.arguments)
+    val invocation = JSONObject().put("id", call.id).put("type", "function").put("function", function)
+    messages.put(JSONObject().put("role", "assistant").put("content", preamble.toString())
+        .put("tool_calls", JSONArray().put(invocation)))
+    messages.put(JSONObject().put("role", "tool").put("tool_call_id", call.id).put("content", result.toString()))
+    currentCoroutineContext().ensureActive()
+    if (preamble.isNotBlank()) emit(ReplyPiece.Text("\n"))
+    request(messages, false).collect { part ->
+        if (part !is ChatPiece.Text) invalid()
+        emit(ReplyPiece.Text(part.value))
+    }
+}
