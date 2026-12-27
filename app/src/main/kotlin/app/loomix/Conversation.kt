@@ -30,10 +30,16 @@ data class Turn(
     }
 }
 
+enum class PlanStatus { Idle, Saving, Saved, Failed }
+
 data class ConversationState(
     val profile: Profile = Profile(),
+    val confirmed: Profile = profile,
     val ready: Boolean = true,
     val saving: Boolean = false,
+    val writeFailed: Boolean = false,
+    val pendingPlan: SavedPlan? = null,
+    val planStatus: PlanStatus = PlanStatus.Idle,
     val shareNote: Boolean = false,
     val turns: List<Turn> = emptyList(),
     val preferences: Preferences = Preferences(),
@@ -81,6 +87,7 @@ class Conversation(
     private val memory: Memory? = null,
     private val connect: (String) -> Generator,
 ) {
+    private val clock: () -> Long = { System.currentTimeMillis() }
     private val current = MutableStateFlow(ConversationState(ready = memory == null))
     val state = current.asStateFlow()
     internal var generator: Generator? = null
@@ -93,12 +100,16 @@ class Conversation(
     private val writes = Mutex()
     private var revision = 0
     private var canWrite = true
+    private val confirmed get() = current.value.confirmed
+    private val intended get() = current.value.profile
+    private var failedWrite: Profile? = null
+    private var failedPlanWrite = false
 
     init {
         if (memory != null) scope.launch {
             runCatching { memory.read() }.onSuccess { saved ->
-                val profile = saved?.purge(System.currentTimeMillis()) ?: Profile()
-                current.value = current.value.copy(profile = profile, ready = true)
+                val profile = saved?.purge(clock()) ?: Profile()
+                current.value = current.value.copy(profile = profile, confirmed = profile, ready = true)
                 if (profile != saved) persist(profile)
             }.onFailure {
                 canWrite = false
@@ -115,19 +126,125 @@ class Conversation(
         }
     }
 
-    private fun persist(profile: Profile) {
-        current.value = current.value.copy(profile = profile)
-        val store = memory ?: return
-        if (!canWrite) return voiceError("Storage unavailable. Changes are temporary.")
+    private fun persist(profile: Profile, planWrite: Boolean = false) {
+        val old = current.value
+        val savingPlan = planWrite || (old.planStatus == PlanStatus.Saving && old.profile.active == profile.active)
+        failedWrite = null
+        val store = memory
+        if (store == null || !canWrite) {
+            current.value = old.copy(
+                profile = profile, confirmed = if (store == null) profile else confirmed,
+                planStatus = PlanStatus.Idle,
+                error = if (canWrite) old.error else "Storage unavailable. Changes are temporary.",
+            )
+            return
+        }
         val version = ++revision
-        current.value = current.value.copy(saving = true)
+        current.value = old.copy(
+            profile = profile, saving = true, writeFailed = false,
+            planStatus = if (savingPlan) PlanStatus.Saving else PlanStatus.Idle,
+            error = if (old.writeFailed) null else old.error,
+        )
         scope.launch {
             val saved = runCatching { writes.withLock { store.write(profile) } }
-            if (version == revision) {
-                current.value = current.value.copy(saving = false)
-                if (saved.isFailure) voiceError("Changes were not saved. The previous version may return.")
+            if (saved.isSuccess) {
+                current.value = if (version != revision) current.value.copy(confirmed = profile)
+                else current.value.copy(
+                    confirmed = profile, saving = false,
+                    planStatus = if (savingPlan) PlanStatus.Saved else PlanStatus.Idle,
+                )
+            } else if (version == revision) {
+                failedWrite = profile
+                failedPlanWrite = savingPlan
+                // Rolling back the active topic alone would pair it with another topic's session.
+                // Preserve session-only edits and restore only the durable plans.
+                val plans = confirmed.topics.associate { it.id to it.plan }
+                current.value = current.value.copy(
+                    profile = profile.copy(topics = profile.topics.map { it.copy(plan = plans[it.id]) }),
+                    saving = false, writeFailed = true,
+                    planStatus = if (savingPlan) PlanStatus.Failed else PlanStatus.Idle,
+                    error = if (savingPlan) "The plan was not saved. Retry or discard the change."
+                    else "Changes were not saved. The previous version may return.",
+                )
             }
         }
+    }
+
+    private fun topic(topicId: String) = intended.topic.takeIf { it.id == topicId && canWrite }
+
+    private fun withPlan(topicId: String, plan: SavedPlan?) =
+        intended.copy(topics = intended.topics.map { if (it.id == topicId) it.copy(plan = plan) else it })
+
+    private fun boundPlan(topicId: String, planId: String, expectedRevision: Int): SavedPlan? {
+        val plan = topic(topicId)?.plan ?: return null
+        return plan.takeIf { it.id == planId && it.revision == expectedRevision }
+    }
+
+    fun holdPlanEdit(plan: SavedPlan) {
+        if (!current.value.ready) return
+        current.value = current.value.copy(pendingPlan = plan)
+    }
+
+    fun cancelPlanEdit() {
+        current.value = current.value.copy(pendingPlan = null)
+    }
+
+    fun savePlan(topicId: String, plan: SavedPlan) {
+        if (!current.value.ready) return
+        val owner = topic(topicId) ?: return
+        if (owner.plan != null) return
+        current.value = current.value.copy(pendingPlan = null, error = null)
+        persist(withPlan(topicId, plan), planWrite = true)
+    }
+
+    fun replacePlan(topicId: String, expectedPlanId: String, expectedRevision: Int, plan: SavedPlan) {
+        if (!current.value.ready) return
+        boundPlan(topicId, expectedPlanId, expectedRevision) ?: return
+        current.value = current.value.copy(pendingPlan = null, error = null)
+        persist(withPlan(topicId, plan), planWrite = true)
+    }
+
+    fun updateSavedPlan(topicId: String, planId: String, expectedRevision: Int, plan: SavedPlan) {
+        if (!current.value.ready) return
+        boundPlan(topicId, planId, expectedRevision) ?: return
+        if (plan.id != planId || plan.revision != expectedRevision + 1) return
+        current.value = current.value.copy(pendingPlan = null, error = null)
+        persist(withPlan(topicId, plan), planWrite = true)
+    }
+
+    fun toggleSavedStep(topicId: String, planId: String, stepId: String, expectedRevision: Int) {
+        val plan = boundPlan(topicId, planId, expectedRevision) ?: return
+        val updated = runCatching { plan.toggleStep(stepId, expectedRevision, clock()) }.getOrNull() ?: return
+        updateSavedPlan(topicId, planId, expectedRevision, updated)
+    }
+
+    fun deleteSavedPlan(topicId: String, planId: String, expectedRevision: Int) {
+        if (!current.value.ready) return
+        val intendedPlan = (topic(topicId) ?: return).plan
+        val confirmedPlan = confirmed.topics.firstOrNull { it.id == topicId }?.plan
+        val matches = listOfNotNull(intendedPlan, confirmedPlan).any {
+            it.id == planId && it.revision == expectedRevision
+        }
+        if (!matches || (intendedPlan?.id == planId && intendedPlan.revision != expectedRevision)) return
+        current.value = current.value.copy(pendingPlan = null, error = null)
+        persist(withPlan(topicId, null), planWrite = true)
+    }
+
+    fun retryWrite() {
+        val pending = failedWrite ?: return
+        persist(pending, planWrite = failedPlanWrite)
+    }
+
+    fun discardWrite() {
+        if (failedWrite == null) return
+        failedWrite = null
+        current.value = current.value.copy(
+            saving = false,
+            writeFailed = false,
+            pendingPlan = null,
+            planStatus = PlanStatus.Idle,
+            error = null,
+        )
     }
 
     fun newTopic(title: String) {
@@ -149,7 +266,7 @@ class Conversation(
         if (!forget) parked[old.topic.id] = Session(old.turns, old.draft, old.contextStart)
         val session = parked.remove(next.active)
         val expired = !next.topic.valid(System.currentTimeMillis())
-        current.value = old.copy(turns = session?.turns.orEmpty(), draft = session?.draft.orEmpty(),
+        current.value = old.copy(pendingPlan = null, turns = session?.turns.orEmpty(), draft = session?.draft.orEmpty(),
             contextStart = if (expired) session?.turns?.size ?: 0 else session?.contextStart ?: 0, shareNote = false, error = null)
         persist(if (expired) next.revise("") else next)
     }
