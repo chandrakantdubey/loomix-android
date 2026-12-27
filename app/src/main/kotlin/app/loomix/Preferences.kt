@@ -79,13 +79,7 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, close: () 
         Choices("Animated" to !prefs.still, "Still" to prefs.still) {
             chat.configure(prefs.copy(still = it == 1))
         }
-        if (prefs.portrait) {
-            Label("Surface detail")
-            Choices(*Detail.entries.map { it.label to (prefs.detail == it) }.toTypedArray()) {
-                chat.configure(prefs.copy(detail = Detail.entries[it]))
-            }
-            Label("Auto adapts to your phone. Smooth uses the 3D surface alone. Drag to turn, pinch to zoom and double-tap to reset.", color = Soft)
-        }
+        Label("Hologram and Illustrated show the same companion.", color = Soft)
         Label("Conversation text")
         Choices("Standard" to !prefs.largerText, "Larger" to prefs.largerText) {
             chat.configure(prefs.copy(largerText = it == 1))
