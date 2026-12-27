@@ -5,7 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 
-internal enum class PanelType { Name, Cloud, Workspace, Plan, Compare, Voice, Listen, Settings, Topics, Reply, Resume }
+internal enum class PanelType { Name, Cloud, Workspace, Plan, Compare, Voice, Listen, Settings, Topics, Reply, Resume, SavedPlan, CreatePlan }
 
 @Composable
 internal fun ConversationPanel(
@@ -20,9 +20,39 @@ internal fun ConversationPanel(
                     open(PanelType.Reply)
                 }
             }
+            if (state.confirmed.topic.plan != null) {
+                Action("Open saved plan", Modifier.fillMaxWidth(), primary = true) { open(PanelType.SavedPlan) }
+            }
+            Action("Create a plan", Modifier.fillMaxWidth()) { open(PanelType.CreatePlan) }
             Action("Make a plan", Modifier.fillMaxWidth()) { open(PanelType.Plan) }
             Action("Compare options", Modifier.fillMaxWidth()) { open(PanelType.Compare) }
-            Label("Add details to a draft, then review it before sending.", color = Soft)
+            Label("Create a plan stays on this phone. Make a plan drafts a request you can send.", color = Soft)
+        }
+        PanelType.SavedPlan -> {
+            val session = remember(state.confirmed.topic.id, state.confirmed.topic.plan?.id) {
+                SavedPlanSession.open(conversation, state)
+            }
+            if (session == null) {
+                Panel("Saved plan", close) {
+                    Label("This topic has no saved plan.")
+                    Action("Close", onClick = close)
+                }
+            } else SavedPlanPanel(state, session, close)
+        }
+        PanelType.CreatePlan -> {
+            val session = remember(state.topic.id) {
+                PlanEditorSession.capture(
+                    conversation,
+                    state,
+                    title = "",
+                    sheet = Worksheet(listOf("", "", "")),
+                )
+            }
+            DisposableEffect(session) { onDispose { session.close() } }
+            Panel("Create a plan", close) {
+                Label("This checklist stays on this phone. It does not send a message.", color = Soft)
+                PlanEditor(state, session, cardTurn = null)
+            }
         }
         PanelType.Resume -> Panel("Pick up where you left off", close) {
             val item = state.topic

@@ -126,8 +126,15 @@ fun ConversationScreen(conversation: Conversation) {
                             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                                     when {
-                                        engaged -> ConversationFeed(state, voice, expanded, { expanded = !expanded },
-                                            { open(PanelType.Reply) }, { open(PanelType.Listen) }, conversation::updatePlan)
+                                        engaged -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            resumePlan(state)?.let { resume ->
+                                                Action(resume.label, Modifier.fillMaxWidth(), primary = true) { open(PanelType.SavedPlan) }
+                                            }
+                                            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                                ConversationFeed(state, voice, expanded, { expanded = !expanded },
+                                                    { open(PanelType.Reply) }, { open(PanelType.Listen) }, conversation::updatePlan)
+                                            }
+                                        }
                                         !compact -> Greeting(state, ::open)
                                     }
                                 }
@@ -262,11 +269,18 @@ private fun RowScope.Shortcut(title: String, icon: ImageVector, compact: Boolean
 @Composable
 private fun Greeting(state: ConversationState, open: (PanelType) -> Unit) {
     val offerName = state.name.isBlank() && !state.preferences.skipNaming
+    val resume = resumePlan(state)
+    val note = state.topic.note.isNotBlank() && state.topic.valid(System.currentTimeMillis())
     Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (state.topic.note.isNotBlank() && state.topic.valid(System.currentTimeMillis())) {
-            Action("Resume from your note", icon = Icons.Rounded.PlayArrow, primary = true) { open(PanelType.Resume) }
+        if (resume != null) {
+            Action(resume.label, icon = Icons.Rounded.PlayArrow, primary = true) { open(PanelType.SavedPlan) }
+            resume.nextStep?.let { Label("Next: $it", color = Soft, size = 15, center = true) }
+                ?: Label("Every step is done.", color = Mint, size = 15, center = true)
+        }
+        if (note) {
+            Action("Resume from your note", icon = Icons.Rounded.PlayArrow, primary = resume == null) { open(PanelType.Resume) }
             Action("Something else") { open(PanelType.Topics) }
-        } else {
+        } else if (resume == null) {
             Label(if (offerName) "What will you call me?" else "What’s on your mind?",
                 size = 24, bold = true, center = true)
         }

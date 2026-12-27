@@ -1,0 +1,363 @@
+package app.loomix
+
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+internal data class ResumePlan(
+    val topicId: String,
+    val topicTitle: String,
+    val planId: String,
+    val revision: Int,
+    val completed: Int,
+    val total: Int,
+    val nextStep: String?,
+    val complete: Boolean,
+) {
+    val label: String
+        get() = if (complete) "$topicTitle · done · Resume"
+        else "$topicTitle · $completed of $total done · Resume"
+}
+
+internal fun resumePlan(state: ConversationState): ResumePlan? {
+    val topic = state.confirmed.topic
+    val plan = topic.plan ?: return null
+    return ResumePlan(
+        topicId = topic.id,
+        topicTitle = topic.title,
+        planId = plan.id,
+        revision = plan.revision,
+        completed = plan.completedCount,
+        total = plan.steps.size,
+        nextStep = plan.nextStep?.text,
+        complete = plan.isComplete,
+    )
+}
+
+internal enum class SavedPlanPhase { Editing, ConfirmDelete, Saving, Failed }
+
+internal class SavedPlanSession(
+    private val chat: Conversation,
+    val topicId: String,
+    val planId: String,
+    revision: Int,
+    title: String,
+    steps: List<PlanStep>,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+) {
+    var revision: Int = revision
+        private set
+    var title: String = title
+        private set
+    var steps: List<PlanStep> = steps
+        private set
+    var phase: SavedPlanPhase = SavedPlanPhase.Editing
+        private set
+    var message: String? = null
+        private set
+    var dirty: Boolean = false
+        private set
+    private var submitting = false
+
+    val canEdit: Boolean get() = phase == SavedPlanPhase.Editing && !submitting
+    val nextStep: PlanStep? get() = steps.firstOrNull { !it.done }
+
+    fun editTitle(value: String) {
+        if (!canEdit || value.length > SavedPlan.MAX_TITLE_LENGTH) return
+        title = value
+        dirty = true
+        message = null
+    }
+
+    fun editStep(stepId: String, value: String) {
+        if (!canEdit || value.length > SavedPlan.MAX_STEP_LENGTH) return
+        steps = steps.map { if (it.id == stepId) it.copy(text = value) else it }
+        dirty = true
+        message = null
+    }
+
+    fun toggle(stepId: String): Boolean {
+        if (!canEdit || !bound()) return false
+        if (dirty) {
+            message = "Save or discard text edits before checking a step."
+            return false
+        }
+        submitting = true
+        phase = SavedPlanPhase.Saving
+        message = "Saving plan on this phone…"
+        chat.toggleSavedStep(topicId, planId, stepId, revision)
+        sync(chat.state.value)
+        return true
+    }
+
+    fun addStep() {
+        if (!canEdit || steps.size >= SavedPlan.MAX_STEPS) return
+        steps = steps + PlanStep(java.util.UUID.randomUUID().toString(), "New step")
+        dirty = true
+    }
+
+    fun removeStep(stepId: String) {
+        if (!canEdit || steps.size <= SavedPlan.MIN_STEPS) return
+        steps = steps.filterNot { it.id == stepId }
+        dirty = true
+    }
+
+    fun saveEdits(): Boolean {
+        if (!canEdit || !dirty || !bound()) return false
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty() || steps.any { it.text.trim().isEmpty() }) {
+            message = "Each title and step needs text before saving."
+            return false
+        }
+        val updated = runCatching {
+            SavedPlan(
+                id = planId,
+                title = cleanTitle,
+                steps = steps.map { it.copy(text = it.text.trim()) },
+                revision = revision + 1,
+                updated = clock(),
+            )
+        }.getOrElse {
+            message = "This plan cannot be saved yet."
+            return false
+        }
+        submitting = true
+        phase = SavedPlanPhase.Saving
+        message = "Saving plan on this phone…"
+        chat.updateSavedPlan(topicId, planId, revision, updated)
+        sync(chat.state.value)
+        return true
+    }
+
+    fun beginDelete() {
+        if (!canEdit) return
+        phase = SavedPlanPhase.ConfirmDelete
+        message = "Delete this saved plan? The topic note stays."
+    }
+
+    fun cancelDelete() {
+        if (phase != SavedPlanPhase.ConfirmDelete) return
+        phase = SavedPlanPhase.Editing
+        message = null
+    }
+
+    fun confirmDelete(): Boolean {
+        if (phase != SavedPlanPhase.ConfirmDelete || !bound()) return false
+        submitting = true
+        phase = SavedPlanPhase.Saving
+        message = "Deleting plan on this phone…"
+        chat.deleteSavedPlan(topicId, planId, revision)
+        sync(chat.state.value)
+        return true
+    }
+
+    fun retry(): Boolean {
+        if (phase != SavedPlanPhase.Failed) return false
+        submitting = true
+        phase = SavedPlanPhase.Saving
+        message = "Saving plan on this phone…"
+        chat.retryWrite()
+        sync(chat.state.value)
+        return true
+    }
+
+    fun discardFailure() {
+        if (phase != SavedPlanPhase.Failed) return
+        chat.discardWrite()
+        submitting = false
+        phase = SavedPlanPhase.Editing
+        reload(chat.state.value)
+        message = "The previous saved plan is unchanged."
+    }
+
+    fun sync(state: ConversationState) {
+        if (state.topic.id != topicId) {
+            submitting = false
+            phase = if (state.writeFailed) SavedPlanPhase.Failed else SavedPlanPhase.Editing
+            message = "This topic changed. Open the plan again before editing."
+            return
+        }
+        val confirmed = state.confirmed.topics.firstOrNull { it.id == topicId }?.plan
+        when {
+            state.planStatus == PlanStatus.Saving || state.saving && submitting -> {
+                phase = SavedPlanPhase.Saving
+            }
+            state.planStatus == PlanStatus.Failed || state.writeFailed && submitting -> {
+                submitting = false
+                phase = SavedPlanPhase.Failed
+                message = state.error ?: "The plan was not saved. Retry or discard the change."
+            }
+            confirmed == null && submitting -> {
+                submitting = false
+                phase = SavedPlanPhase.Editing
+                message = "The saved plan was deleted."
+            }
+            confirmed != null && confirmed.id == planId && (confirmed.revision != revision || submitting) -> {
+                submitting = false
+                phase = SavedPlanPhase.Editing
+                revision = confirmed.revision
+                title = confirmed.title
+                steps = confirmed.steps
+                dirty = false
+                message = if (state.planStatus == PlanStatus.Saved) "Saved on this phone." else message
+            }
+            confirmed != null && confirmed.id != planId -> {
+                submitting = false
+                message = "The saved plan changed. Open it again before editing."
+            }
+        }
+    }
+
+    private fun bound(): Boolean {
+        val state = chat.state.value
+        if (state.topic.id != topicId) {
+            message = "This topic changed. Open the plan again before editing."
+            return false
+        }
+        val confirmed = state.confirmed.topics.firstOrNull { it.id == topicId }?.plan
+        if (confirmed?.id != planId || confirmed.revision != revision) {
+            message = "The saved plan changed. Open it again before editing."
+            return false
+        }
+        return true
+    }
+
+    private fun reload(state: ConversationState) {
+        val confirmed = state.confirmed.topics.firstOrNull { it.id == topicId }?.plan ?: return
+        revision = confirmed.revision
+        title = confirmed.title
+        steps = confirmed.steps
+        dirty = false
+    }
+
+    companion object {
+        fun open(chat: Conversation, state: ConversationState): SavedPlanSession? {
+            val plan = state.confirmed.topic.plan ?: return null
+            return SavedPlanSession(
+                chat, state.confirmed.topic.id, plan.id, plan.revision, plan.title, plan.steps,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SavedPlanPanel(
+    state: ConversationState,
+    session: SavedPlanSession,
+    close: () -> Unit,
+) {
+    var title by remember(session) { mutableStateOf(session.title) }
+    var steps by remember(session) { mutableStateOf(session.steps) }
+    var phase by remember(session) { mutableStateOf(session.phase) }
+    var message by remember(session) { mutableStateOf(session.message) }
+    var dirty by remember(session) { mutableStateOf(session.dirty) }
+    fun refresh() {
+        title = session.title
+        steps = session.steps
+        phase = session.phase
+        message = session.message
+        dirty = session.dirty
+    }
+    LaunchedEffect(state.topic.id, state.confirmed, state.planStatus, state.saving, state.writeFailed, state.error) {
+        session.sync(state)
+        refresh()
+        if (state.confirmed.topic.plan == null && phase != SavedPlanPhase.Saving) close()
+    }
+    val size = if (state.preferences.largerText) 21 else 16
+    val editable = session.canEdit && state.topic.id == session.topicId
+    val done = steps.count { it.done }
+    Panel(title.ifBlank { "Saved plan" }, close) {
+        Label("$done of ${steps.size} done", color = Mint, size = size)
+        session.nextStep?.let { Label("Next: ${it.text}", size = size) }
+            ?: Label("Every step is done.", color = Mint, size = size)
+        Field(title, {
+            session.editTitle(it)
+            refresh()
+        }, "Plan title", maxLines = 1, readOnly = !editable)
+        steps.forEachIndexed { index, step ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Action(
+                    if (step.done) "✓" else (index + 1).toString(),
+                    Modifier.semantics {
+                        contentDescription = if (step.done) "Mark step ${index + 1} not done" else "Mark step ${index + 1} done"
+                    },
+                    enabled = editable && !dirty,
+                ) {
+                    session.toggle(step.id)
+                    refresh()
+                }
+                Spacer(Modifier.width(8.dp))
+                Field(step.text, {
+                    session.editStep(step.id, it)
+                    refresh()
+                }, "Step ${index + 1}", Modifier.weight(1f), readOnly = !editable)
+            }
+        }
+        if (phase == SavedPlanPhase.Editing) {
+            Action("Add step", Modifier.fillMaxWidth(), enabled = editable && steps.size < SavedPlan.MAX_STEPS) {
+                session.addStep()
+                refresh()
+            }
+            if (steps.size > SavedPlan.MIN_STEPS) {
+                Action("Remove last step", Modifier.fillMaxWidth(), enabled = editable) {
+                    session.removeStep(steps.last().id)
+                    refresh()
+                }
+            }
+            Action("Save changes", Modifier.fillMaxWidth(), primary = true, enabled = editable && dirty) {
+                session.saveEdits()
+                refresh()
+            }
+            Action("Delete plan", Modifier.fillMaxWidth(), enabled = editable) {
+                session.beginDelete()
+                refresh()
+            }
+        }
+        if (phase == SavedPlanPhase.ConfirmDelete) {
+            Label("Delete this saved plan? The topic note stays.", color = Apricot, size = size)
+            Action("Confirm delete", Modifier.fillMaxWidth(), primary = true) {
+                session.confirmDelete()
+                refresh()
+            }
+            Action("Keep plan", Modifier.fillMaxWidth()) {
+                session.cancelDelete()
+                refresh()
+            }
+        }
+        message?.let {
+            Label(
+                it,
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                if (phase == SavedPlanPhase.Failed) Apricot else Soft,
+                size = size,
+            )
+        }
+        if (phase == SavedPlanPhase.Failed) {
+            Action("Retry save", Modifier.fillMaxWidth(), primary = true) {
+                session.retry()
+                refresh()
+            }
+            Action("Discard failed save", Modifier.fillMaxWidth()) {
+                session.discardFailure()
+                refresh()
+            }
+        }
+        if (state.topic.id != session.topicId) {
+            Label("This topic changed. Open the plan again before editing.", color = Apricot, size = size)
+        }
+    }
+}

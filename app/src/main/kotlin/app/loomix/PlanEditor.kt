@@ -82,6 +82,28 @@ internal class PlanEditorSession(
         undo = null
     }
 
+    fun addStep() {
+        if (!canEdit || sheet.lines.size >= SavedPlan.MAX_STEPS) return
+        undo = sheet
+        sheet = sheet.copy(lines = sheet.lines + "")
+        message = null
+    }
+
+    fun removeStep(index: Int) {
+        if (!canEdit || sheet.lines.size <= SavedPlan.MIN_STEPS || index !in sheet.lines.indices) return
+        undo = sheet
+        val lines = sheet.lines.toMutableList().also { it.removeAt(index) }
+        val completed = sheet.completed.mapNotNull { done ->
+            when {
+                done == index -> null
+                done > index -> done - 1
+                else -> done
+            }
+        }.toSet()
+        sheet = Worksheet(lines, completed)
+        message = null
+    }
+
     fun beginSave(): Boolean {
         if (busy || phase != PlanEditorPhase.Editing) return false
         if (!boundToActiveTopic()) return false
@@ -330,9 +352,22 @@ internal fun PlanEditor(
                 }, "Step ${index + 1}", Modifier.weight(1f), readOnly = !editable)
             }
         }
-        Action("Undo", enabled = undo != null && editable) {
-            session.undoEdit()
-            refresh()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Action("Undo", enabled = undo != null && editable) {
+                session.undoEdit()
+                refresh()
+            }
+            Spacer(Modifier.width(8.dp))
+            Action("Add step", enabled = editable && sheet.lines.size < SavedPlan.MAX_STEPS) {
+                session.addStep()
+                refresh()
+            }
+        }
+        if (sheet.lines.size > SavedPlan.MIN_STEPS) {
+            Action("Remove last step", enabled = editable) {
+                session.removeStep(sheet.lines.lastIndex)
+                refresh()
+            }
         }
         if (cardTurn != null && onSessionSave != null) {
             Action("Save checklist", full, enabled = editable && sheet.lines.none { it.isBlank() }) {

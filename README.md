@@ -2,9 +2,7 @@
 
 Loomix is a local-first AI companion for Android. Give it a name, talk through an idea, and choose what it should remember when you come back.
 
-A 3D hologram assembles from thousands of luminous cells. Its eyes follow your touch, its head tilts as it thinks, and the lights on its visor move with its voice. Your conversation and workspace sit below the companion, so you can keep it in view while you read or edit a plan.
-
-Drag to look around the hologram, pinch to zoom, or double-tap to reset the view.
+A cinematic holographic human companion appears above the conversation. Hologram and Illustrated show the same portrait. It blinks, looks toward the workspace, tilts while thinking, and moves its mouth while it talks. Tap it to acknowledge. Your conversation and workspace sit below the companion, so you can keep it in view while you read or edit a plan.
 
 ## Turn an idea into a plan
 
@@ -18,7 +16,7 @@ You can also compare options, highlight a sentence for a follow-up, or ask for a
 
 Start a voice session once. Loomix captions each turn after you finish speaking and listens again after it replies. Tap to interrupt or switch to typing. To listen with the microphone off, choose **Hear reply**.
 
-Choose English or Hindi for spoken replies and set how your companion pronounces its name. In **Settings**, you can also pause motion, switch to an illustrated character, or enlarge the conversation text.
+Choose English or Hindi for spoken replies and set how your companion pronounces its name. In **Settings**, you can also pause motion, switch between Hologram and Illustrated, or enlarge the conversation text. Both appearances show the same companion.
 
 ## Pick up where you left off
 
@@ -26,7 +24,7 @@ In **Memory**, give each topic its own note. For the photo walk, you might save 
 
 You can correct a note, set it to expire after seven days, or forget it. Loomix encrypts your companion’s name, topics, saved notes and confirmed plans on the device. Drafts, transcripts and unsaved checklist edits last only for the current session.
 
-Choose **Save plan on device** to preview and confirm one plan per topic. You can replace it from another reply. Reopening a saved plan after leaving the session is not yet available.
+Choose **Save plan on device** to preview and confirm one plan per topic. You can also create a blank plan from **Workspace**. When you return, **Resume** opens the saved plan for the active topic, including after the app restarts. You can edit, check off, or delete that plan.
 
 For a reminder to return, schedule a **One-time check-in** in **Settings**. The notification keeps conversation details private.
 
