@@ -18,7 +18,7 @@ Cloud text requests contain behavior instructions, the companion name, the curre
 
 **Connect with tools** allows direct Sarvam chat to request one calculation, checklist or translation per turn. The app validates the streamed call and its arguments before dispatch. Arithmetic runs on the phone. Only an exact excerpt from the current message or transcript can go to the translation endpoint. Translation returns directly as the answer. For arithmetic and checklists the follow-up chat request includes the previous request, the tool call and its result. It cannot request another action. These calls may incur charges. The model cannot use these tools to execute code, access files, open URLs or write saved notes.
 
-Cards and checklist edits stay in session memory. Later requests can include the assistant’s answer as usual. The app excludes the structured cards from later history. Edits you add to a draft go with that message.
+Cards and checklist edits stay in session memory unless you confirm **Save plan on device**. Saving writes the title, steps and completion state to the encrypted topic profile without a network request. The app does not automatically include saved plans in prompts. Later requests can include the assistant’s answer as usual. The app excludes the structured cards from later history. Edits you add to a draft go with that message.
 
 **Hear reply → Play with Bulbul** sends the latest eligible direct reply for speech synthesis with the chosen pronunciation. This action does not request microphone access or send audio.
 
@@ -26,6 +26,6 @@ Opted-in direct voice additionally transmits speech segments for transcription a
 
 ## Local storage
 
-Room stores a single encrypted profile including names, topic labels and approved notes. The AES-GCM key is held in Android Keystore. The app excludes its private files, preferences and databases from cloud backup and device transfer. A lost key or cleared installation can make the profile unrecoverable. Appearance and speech settings, generic scheduling metadata and model files are separate from the encrypted record.
+Room stores a single encrypted profile including names, topic labels, approved notes and saved plans. The AES-GCM key is held in Android Keystore. The app excludes its private files, preferences and databases from cloud backup and device transfer. A lost key or cleared installation can make the profile unrecoverable. Appearance and speech settings, generic scheduling metadata and model files are separate from the encrypted record.
 
 Conversation turns, drafts and microphone buffers are transient. Forgetting a note removes it from future retrieval. It does not erase earlier visible text, content copied into a draft or an already delivered request. Clear the conversation and draft separately. Expiry prevents retrieval and expired records are cleaned on profile load. No forensic erasure guarantee is made.

@@ -19,12 +19,28 @@ internal fun ReplyPanel(state: ConversationState, chat: Conversation, close: () 
     val plan = checklist?.let { Proposal.Plan(it.steps) } ?: tools.filterIsInstance<Proposal.Plan>().firstOrNull()
     val focus = tools.filterIsInstance<Proposal.Highlight>().firstOrNull()?.text
     val links = tools.filterIsInstance<Proposal.Source>()
-    var sheet by remember(turn) { mutableStateOf(Worksheet(plan?.steps.orEmpty(), checklist?.completed.orEmpty())) }
-    var undo by remember(reply) { mutableStateOf<Worksheet?>(null) }
+    val initialSheet = remember(turn) {
+        Worksheet(plan?.steps.orEmpty(), checklist?.completed.orEmpty())
+    }
+    val session = remember(turn) {
+        PlanEditorSession.capture(
+            chat,
+            state,
+            title = checklist?.title.orEmpty(),
+            sheet = initialSheet,
+        )
+    }
+    DisposableEffect(session) { onDispose { session.close() } }
+    var sheet by remember(session) { mutableStateOf(session.sheet) }
     var quote by remember(reply) { mutableStateOf(focus ?: reply.take(240)) }
     val context = LocalContext.current
     var unavailable by remember { mutableStateOf(false) }
     val full = Modifier.fillMaxWidth()
+
+    fun leave() {
+        session.close()
+        close()
+    }
 
     @Composable
     fun Append(text: String) {
@@ -32,35 +48,19 @@ internal fun ReplyPanel(state: ConversationState, chat: Conversation, close: () 
         Action(if (draft.length > 1200) "Too long for draft" else "Add to draft", full,
             enabled = !state.pending && text.isNotBlank() && draft.length <= 1200, primary = true) {
             chat.edit(draft)
-            close()
+            leave()
         }
     }
 
-    Panel(if (plan == null) "Work with this reply" else "Review plan", close) {
-        Label(if (checklist == null) "Changes here stay in this panel until you add them to your draft."
-            else "Save edits for this session or add them to a draft to share them.", color = Soft)
+    Panel(if (plan == null) "Work with this reply" else "Review plan", ::leave) {
         if (plan != null) {
-            Label("${sheet.completed.size} of ${sheet.lines.size} done", color = Mint)
-            sheet.lines.forEachIndexed { index, line ->
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Action(if (index in sheet.completed) "✓" else (index + 1).toString()) {
-                        undo = sheet
-                        sheet = sheet.toggle(index)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Field(line, {
-                        if (undo == null || undo?.lines?.get(index) == line) undo = sheet
-                        sheet = sheet.edit(index, it)
-                    }, "Step ${index + 1}", Modifier.weight(1f))
-                }
-            }
-            Action("Undo", enabled = undo != null) { undo?.let { sheet = it }; undo = null }
-            if (checklist != null) Action("Save checklist", full, primary = true,
-                enabled = sheet.lines.none { it.isBlank() }) {
-                chat.updatePlan(turn, sheet.lines, sheet.completed)
-                close()
+            PlanEditor(state, session, turn.takeIf { checklist != null }, onChanged = { sheet = session.sheet }) {
+                chat.updatePlan(turn, session.sheet.lines, session.sheet.completed)
+                leave()
             }
             Append(sheet.summary())
+        } else {
+            Label("Changes here stay in this panel until you add them to your draft.", color = Soft)
         }
         Label("Highlight", color = Mint, bold = true)
         val sentences = remember(reply) {

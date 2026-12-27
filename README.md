@@ -24,7 +24,9 @@ Choose English or Hindi for spoken replies and set how your companion pronounces
 
 In **Memory**, give each topic its own note. For the photo walk, you might save “I have an hour before sunset and want to practise shooting reflections.” Switch topics to work on your talk. When you come back to photography, **Resume from your note** lets you review that detail before adding it to a new message.
 
-You can correct a note, set it to expire after seven days, or forget it. Loomix encrypts your companion’s name, topics, and saved notes on the device. Drafts, transcripts, and checklist edits last only for the current session.
+You can correct a note, set it to expire after seven days, or forget it. Loomix encrypts your companion’s name, topics, saved notes and confirmed plans on the device. Drafts, transcripts and unsaved checklist edits last only for the current session.
+
+Choose **Save plan on device** to preview and confirm one plan per topic. You can replace it from another reply. Reopening a saved plan after leaving the session is not yet available.
 
 For a reminder to return, schedule a **One-time check-in** in **Settings**. The notification keeps conversation details private.
 

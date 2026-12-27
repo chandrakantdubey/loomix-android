@@ -45,7 +45,7 @@ python3 tools/install_model.py small
 python3 tools/install_model.py large
 ```
 
-The USB installer verifies each file on both devices. You can pass `--file /path/to/model.gguf` to reuse the same download. Open **Cloud off**, choose a local model and send a message. Generation runs on the phone CPU with no network fallback. Switching providers excludes earlier turns from future requests. Local context fits 2,048 tokens, reserving 192 tokens for the reply. If the input is too long, Loomix tries once without previous turns. Small models can repeat themselves or give inaccurate answers. Voice requires the direct cloud connection.
+The USB installer verifies each file on both devices. You can pass `--file /path/to/model.gguf` to reuse the same download. Open **Cloud off**, choose a local model and send a message. Generation runs on the phone CPU with no network fallback. Repeated requests can reuse one pack’s weights for up to two minutes after a request. Each request gets a fresh inference context. Changing packs or receiving a low-memory signal releases the weights after active inference finishes. Switching providers excludes earlier turns from future requests. Local context fits 2,048 tokens, reserving 192 tokens for the reply. If the input is too long, Loomix tries once without previous turns. Small models can repeat themselves or give inaccurate answers. Voice requires the direct cloud connection.
 
 ### Local reply speed
 
@@ -79,8 +79,10 @@ Sarvam 105B can answer directly or request one of three actions. Here are three 
 | Ask | What to look for |
 |---|---|
 | What is 257.25 times 13? | The phone computes the selected operation and shows the expression and result. Check the operands the model chose. |
-| Plan a photo walk in three steps. | Tap a step to mark it done. **Edit checklist → Save checklist** keeps edits for this session. **Add to draft** lets you share the changes on your next send. |
+| Plan a photo walk in three steps. | Tap a step to mark it done. **Edit checklist → Save checklist** keeps edits for this session. **Save plan on device** opens a preview. Confirm the save or replacement to store the plan locally. **Add to draft** lets you share the changes on your next send. |
 | Translate into Hindi the words “The library opens at nine.” | [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) receives a matching excerpt from the latest message or transcript. The card shows both languages. |
+
+For a numbered list, open **Review plan** and add a title before saving. Each topic holds one saved plan. This version has no screen to reopen that plan after the session ends.
 
 Tool selection varies with the request. A card indicates a completed action. An ordinary text reply can also contain arithmetic, lists or translated text. With tools enabled, the first response waits for the model’s tool decision before displaying or speaking any text. This can delay ordinary answers. Calculations and checklists go back to 105B for a streamed follow-up. The translation itself becomes the reply. Extra requests can incur [charges](https://www.sarvam.ai/api-pricing). Translation uses `sarvam-translate:v1` in formal mode with up to 1,000 characters. Only English to Hindi has been checked live. The USB gateway and on-device models do not use these tools.
 
