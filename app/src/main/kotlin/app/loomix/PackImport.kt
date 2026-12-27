@@ -65,6 +65,10 @@ internal fun ManagePacks(chat: Conversation, device: DeviceAccess, refresh: () -
                                 }
                             }
                             ensureActive()
+                            withContext(Dispatchers.Main) {
+                                if (chat.state.value.local == pack) chat.stop()
+                            }
+                            LocalModel.evictPack(pack, EvictReason.PACK_REPLACED)
                             if (!partial.renameTo(pack.file(folder))) throw IOException()
                         } finally {
                             partial.delete()
@@ -96,6 +100,7 @@ internal fun ManagePacks(chat: Conversation, device: DeviceAccess, refresh: () -
             if (installed && remove == pack) {
                 Action("Delete ${pack.label} from phone", tint = Apricot) {
                     if (chat.state.value.local == pack) chat.disable()
+                    LocalModel.evictPack(pack, EvictReason.PACK_REMOVED)
                     status = if (file.delete()) "Removed ${pack.label}." else "Couldn’t remove file."
                     refresh()
                     remove = null

@@ -446,13 +446,41 @@ class Conversation(
     }
 
     internal fun useLocal(pack: ModelPack, provider: Generator) {
-        disable()
+        val oldPack = current.value.local
+        val oldGenerator = generator
+        stop()
+        if (oldPack != null && oldPack != pack) {
+            (oldGenerator as? LocalModel)?.evict(EvictReason.PACK_SWITCHED)
+        }
         generator = provider
-        current.value = current.value.copy(local = pack)
+        parked.replaceAll { _, session -> session.copy(contextStart = session.turns.size) }
+        current.value = current.value.copy(
+            assisted = false, direct = false, toolsEnabled = false, local = pack, shareNote = false,
+            contextStart = current.value.turns.size, error = null,
+        )
+    }
+
+    internal fun evictLocal(reason: EvictReason) {
+        val local = generator as? LocalModel
+        if (local != null) local.evict(reason)
+        else LocalModel.evictAll(reason)
+    }
+
+    internal fun onTrimMemory(level: Int) {
+        trimEvictReason(level)?.let(::evictLocal)
+    }
+
+    internal fun onBackground() {
+        LocalModel.onBackground()
+    }
+
+    internal fun onForeground() {
+        LocalModel.onForeground()
     }
 
     fun disable() {
         stop()
+        evictLocal(EvictReason.PROVIDER_CHANGED)
         generator = null
         parked.replaceAll { _, session -> session.copy(contextStart = session.turns.size) }
         current.value = current.value.copy(assisted = false, direct = false, toolsEnabled = false, local = null, shareNote = false,

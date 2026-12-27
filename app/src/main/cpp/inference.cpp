@@ -1,14 +1,64 @@
 #include <jni.h>
 #include <llama.h>
+#include <sys/stat.h>
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
 namespace {
+using ModelPtr = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
+
+struct FileStamp {
+    dev_t dev = 0;
+    ino_t ino = 0;
+    off_t size = 0;
+    int64_t mtime_sec = 0;
+    int64_t mtime_nsec = 0;
+    int64_t ctime_sec = 0;
+    int64_t ctime_nsec = 0;
+
+    bool operator==(const FileStamp &other) const {
+        return dev == other.dev &&
+               ino == other.ino &&
+               size == other.size &&
+               mtime_sec == other.mtime_sec &&
+               mtime_nsec == other.mtime_nsec &&
+               ctime_sec == other.ctime_sec &&
+               ctime_nsec == other.ctime_nsec;
+    }
+};
+
+bool read_file_stamp(const std::string &path, FileStamp &out) {
+    struct stat st {};
+    if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return false;
+    out.dev = st.st_dev;
+    out.ino = st.st_ino;
+    out.size = st.st_size;
+    out.mtime_sec = static_cast<int64_t>(st.st_mtim.tv_sec);
+    out.mtime_nsec = static_cast<int64_t>(st.st_mtim.tv_nsec);
+    out.ctime_sec = static_cast<int64_t>(st.st_ctim.tv_sec);
+    out.ctime_nsec = static_cast<int64_t>(st.st_ctim.tv_nsec);
+    return true;
+}
+
+struct LoadedModel {
+    ModelPtr model{nullptr, llama_model_free};
+    std::string path;
+    FileStamp stamp{};
+
+    void clear() {
+        model.reset();
+        path.clear();
+        stamp = {};
+    }
+};
+
 std::mutex model_lock;
+LoadedModel cached_model;
 constexpr int context_size = 2048;
 constexpr int output_limit = 192;
 
@@ -17,9 +67,6 @@ std::string bytes(JNIEnv *env, jbyteArray input) {
     env->GetByteArrayRegion(input, 0, data.size(), reinterpret_cast<jbyte *>(data.data()));
     return data;
 }
-
-#ifndef NDEBUG
-using Clock = std::chrono::steady_clock;
 
 enum Metric : jsize {
     LOAD_NS = 0,
@@ -32,8 +79,13 @@ enum Metric : jsize {
     GENERATED_TOKENS = 7,
     NATIVE_CANCELLED = 8,
     NATIVE_COMPLETED = 9,
-    METRIC_COUNT = 10,
+    MODEL_REUSED = 10,
+    MODEL_RESIDENT = 11,
+    METRIC_COUNT = 12,
 };
+
+#ifndef NDEBUG
+using Clock = std::chrono::steady_clock;
 
 inline jlong elapsed_ns(Clock::time_point start, Clock::time_point end) {
     const auto delta = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
@@ -78,10 +130,17 @@ struct TimingWriter {
 #else
 struct TimingWriter {
     TimingWriter(JNIEnv *, jlongArray) {}
+    void set(Metric, jlong) {}
     void mark_cancelled() {}
     void mark_completed() {}
 };
 #endif
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_app_loomix_NativeCpu_release(JNIEnv *, jobject) {
+    std::lock_guard<std::mutex> lock(model_lock);
+    cached_model.clear();
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
@@ -96,31 +155,65 @@ Java_app_loomix_NativeCpu_generate(JNIEnv *env, jobject, jbyteArray path,
     TimingWriter timing(env, timings);
     if (cancelled()) {
         timing.mark_cancelled();
+        timing.set(MODEL_RESIDENT, cached_model.model ? 1 : 0);
         return nullptr;
     }
     try {
+        const std::string model_path = bytes(env, path);
+        FileStamp stamp{};
+        if (!read_file_stamp(model_path, stamp)) {
+            cached_model.clear();
+            timing.set(MODEL_REUSED, 0);
+            timing.set(MODEL_RESIDENT, 0);
+            return nullptr;
+        }
+
         static std::once_flag init;
         std::call_once(init, [] {
             llama_log_set([](ggml_log_level, const char *, void *) {}, nullptr);
             llama_backend_init();
         });
-        auto model_params = llama_model_default_params();
-        model_params.n_gpu_layers = 0;
+
+        const bool cache_hit = cached_model.model &&
+                               cached_model.path == model_path &&
+                               cached_model.stamp == stamp;
+        if (cache_hit) {
+            timing.set(MODEL_REUSED, 1);
+        } else {
+            // Release any previously resident weights before loading a new model.
+            cached_model.clear();
+            auto model_params = llama_model_default_params();
+            model_params.n_gpu_layers = 0;
 #ifndef NDEBUG
-        const auto load_start = Clock::now();
+            const auto load_start = Clock::now();
 #endif
-        std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
-            llama_model_load_from_file(bytes(env, path).c_str(), model_params), llama_model_free);
+            ModelPtr loaded(llama_model_load_from_file(model_path.c_str(), model_params),
+                            llama_model_free);
 #ifndef NDEBUG
-        timing.set(LOAD_NS, elapsed_ns(load_start, Clock::now()));
+            timing.set(LOAD_NS, elapsed_ns(load_start, Clock::now()));
 #endif
-        if (!model) return nullptr;
+            timing.set(MODEL_REUSED, 0);
+            if (!loaded) {
+                timing.set(MODEL_RESIDENT, 0);
+                return nullptr;
+            }
+            FileStamp after_stamp{};
+            if (!read_file_stamp(model_path, after_stamp) || !(after_stamp == stamp)) {
+                timing.set(MODEL_RESIDENT, 0);
+                return nullptr;
+            }
+            cached_model.model = std::move(loaded);
+            cached_model.path = model_path;
+            cached_model.stamp = stamp;
+        }
+        timing.set(MODEL_RESIDENT, cached_model.model ? 1 : 0);
         if (cancelled()) {
             timing.mark_cancelled();
             return nullptr;
         }
 
-        auto vocab = llama_model_get_vocab(model.get());
+        llama_model *model = cached_model.model.get();
+        auto vocab = llama_model_get_vocab(model);
         auto prompt = bytes(env, input);
         std::vector<llama_token> tokens(context_size - output_limit);
 #ifndef NDEBUG
@@ -144,11 +237,20 @@ Java_app_loomix_NativeCpu_generate(JNIEnv *env, jobject, jbyteArray path,
         const auto context_start = Clock::now();
 #endif
         std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
-            llama_init_from_model(model.get(), params), llama_free);
+            llama_init_from_model(model, params), llama_free);
 #ifndef NDEBUG
         timing.set(CONTEXT_INIT_NS, elapsed_ns(context_start, Clock::now()));
 #endif
-        if (!ctx) return nullptr;
+        // The context holds references to the weights until llama_free returns.
+        const auto discard = [&] {
+            ctx.reset();
+            cached_model.clear();
+            timing.set(MODEL_RESIDENT, 0);
+        };
+        if (!ctx) {
+            discard();
+            return nullptr;
+        }
 #ifndef NDEBUG
         const auto eval_start = Clock::now();
 #endif
@@ -165,6 +267,7 @@ Java_app_loomix_NativeCpu_generate(JNIEnv *env, jobject, jbyteArray path,
 #ifndef NDEBUG
                 timing.set(PROMPT_EVAL_NS, elapsed_ns(eval_start, Clock::now()));
 #endif
+                discard();
                 return nullptr;
             }
         }
@@ -191,6 +294,7 @@ Java_app_loomix_NativeCpu_generate(JNIEnv *env, jobject, jbyteArray path,
 #ifndef NDEBUG
                 timing.set(GENERATED_TOKENS, generated);
 #endif
+                discard();
                 return nullptr;
             }
 #ifndef NDEBUG
@@ -202,16 +306,23 @@ Java_app_loomix_NativeCpu_generate(JNIEnv *env, jobject, jbyteArray path,
             output.append(piece, length);
             if (sink && length > 0 && !cancelled()) {
                 auto chunk = env->NewByteArray(length);
-                if (!chunk) return nullptr;
+                if (!chunk) {
+                    discard();
+                    return nullptr;
+                }
                 env->SetByteArrayRegion(chunk, 0, length, reinterpret_cast<const jbyte *>(piece));
                 if (!env->ExceptionCheck()) env->CallVoidMethod(sink, accept, chunk);
                 env->DeleteLocalRef(chunk);
-                if (env->ExceptionCheck()) return nullptr;
+                if (env->ExceptionCheck()) {
+                    discard();
+                    return nullptr;
+                }
             }
             if (llama_decode(ctx.get(), llama_batch_get_one(&token, 1))) {
 #ifndef NDEBUG
                 timing.set(GENERATED_TOKENS, generated);
 #endif
+                discard();
                 return nullptr;
             }
         }
@@ -219,12 +330,17 @@ Java_app_loomix_NativeCpu_generate(JNIEnv *env, jobject, jbyteArray path,
         timing.set(GENERATED_TOKENS, generated);
 #endif
         auto reply = env->NewByteArray(output.size());
-        if (!reply) return nullptr;
+        if (!reply) {
+            discard();
+            return nullptr;
+        }
         env->SetByteArrayRegion(reply, 0, output.size(),
                                 reinterpret_cast<const jbyte *>(output.data()));
         timing.mark_completed();
         return reply;
     } catch (const std::exception &) {
+        cached_model.clear();
+        timing.set(MODEL_RESIDENT, 0);
         return nullptr;
     }
 }
