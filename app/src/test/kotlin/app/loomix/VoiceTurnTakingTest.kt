@@ -57,7 +57,7 @@ class VoiceTurnTakingTest {
             val completed = chat.voice.lastTiming!!
             assertEquals(1L, completed.turn)
             assertNotNull(completed.utteranceFinalizedNs)
-            assertNotNull(completed.firstPlaybackProgressNs)
+            assertNull(completed.firstPlaybackProgressNs)
             assertNotNull(completed.listeningResumedNs)
             completed.assertContentFree("First answer.", "One")
 
@@ -304,7 +304,7 @@ class VoiceTurnTakingTest {
             assertNull(playing.speechDetectedNs)
             assertTrue(playing.summary().contains("speech_detected_ns=na"))
             assertNotNull(playing.utteranceFinalizedNs)
-            assertNotNull(playing.firstPlaybackProgressNs)
+            assertNull(playing.firstPlaybackProgressNs)
             val generation = playing.generation
             chat.voice.mute()
             assertEquals(VoicePhase.Muted, chat.voice.state.value.phase)

@@ -448,9 +448,6 @@ class VoiceSession internal constructor(
             markIfCurrent(id) { copy(synthesizeNs = elapsed) }
             currentCoroutineContext().ensureActive()
             if (id != generation) return
-            markIfCurrent(id) {
-                if (firstPlaybackProgressNs == null) copy(firstPlaybackProgressNs = clock()) else this
-            }
             output(bytes, part)
             currentCoroutineContext().ensureActive()
         } finally {
@@ -503,11 +500,11 @@ class VoiceSession internal constructor(
                         padded += result
                     }
                     val position = track.playbackHeadPosition
+                    if (position > 0 && marks.firstPlaybackProgressNs == null) {
+                        markIfCurrent(playGeneration) { copy(firstPlaybackProgressNs = clock()) }
+                    }
                     if (position >= pcm.limit()) break
                     if (position > 0) {
-                        markIfCurrent(playGeneration) {
-                            if (firstPlaybackProgressNs == null) copy(firstPlaybackProgressNs = clock()) else this
-                        }
                         val shape = articulation(pcm, position)
                         status.value = VoiceState(VoicePhase.Speaking, shape.amplitude, part, shape.spread,
                             playbackOnly = status.value.playbackOnly)

@@ -1,9 +1,17 @@
 package app.loomix
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.*
 import org.junit.Test
 
 class CompanionMotionTest {
+    @Test fun touchCentersAndClampsWhenDraggingOutsideThePortrait() {
+        val bounds = IntSize(300, 500)
+        assertEquals(Offset.Zero, focusPoint(Offset(150f, 250f), bounds))
+        assertEquals(Offset(-1f, 1f), focusPoint(Offset(-80f, 600f), bounds))
+    }
+
     @Test fun stillMotionKeepsTheFaceOpenAndQuiet() {
         val motion = companionMotion(80, ConversationState(), VoiceState(), true, still = true, replyPulse = 1f, tapPulse = 1f)
         assertEquals(0f, motion.blink)

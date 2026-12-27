@@ -69,6 +69,7 @@ class PlaybackTest {
         chat.voice.process(shortArrayOf(0), Silence(60))
         val result = chat.voice.state.first { it.phase == VoicePhase.Listening || it.phase == VoicePhase.Off }
         assertEquals(chat.state.value.error, VoicePhase.Listening, result.phase)
+        assertNotNull(chat.voice.lastTiming?.firstPlaybackProgressNs)
         assertEquals("A short answer.", chat.state.value.history().single().reply)
     }
 

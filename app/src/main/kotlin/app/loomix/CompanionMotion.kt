@@ -1,5 +1,13 @@
 package app.loomix
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
+
+internal fun focusPoint(position: Offset, size: IntSize) = Offset(
+    (2f * position.x / size.width.coerceAtLeast(1) - 1f).coerceIn(-1f, 1f),
+    (2f * position.y / size.height.coerceAtLeast(1) - 1f).coerceIn(-1f, 1f),
+)
+
 internal data class CompanionMotion(
     val blink: Float,
     val mouth: Float,
