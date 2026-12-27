@@ -92,6 +92,7 @@ internal fun ConversationFeed(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (state.canReadAloud) Action("Hear reply", icon = Icons.Rounded.PlayArrow, onClick = listen)
                             Action(when {
+                                last.workspace is WorkspaceCard.StepEdit -> "Review change"
                                 plan != null -> "Edit checklist"
                                 proposals.any { it is Proposal.Plan } -> "Review plan"
                                 proposals.any { it is Proposal.Source } -> "Review links"
@@ -110,6 +111,7 @@ private fun ToolOutput(card: WorkspaceCard, toggle: ((Int) -> Unit)?) {
     Column(Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(22.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (card) {
+            is WorkspaceCard.StepEdit -> Label("Suggested step change", color = Mint)
             is WorkspaceCard.Calculation -> {
                 Label("Calculated on this phone", color = Mint, size = 14)
                 Label(card.expression, color = Soft)

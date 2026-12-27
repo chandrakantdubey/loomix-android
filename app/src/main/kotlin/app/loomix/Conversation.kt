@@ -56,6 +56,7 @@ data class ConversationState(
     val partialReply: String = "",
     val error: String? = null,
     val stepGrant: StepGrant? = null,
+    val submittedEdit: SavedPlan? = null,
     val archiveTurns: List<Turn> = emptyList(),
     val retainArchive: Boolean = false,
     val privateNext: Boolean = false,
@@ -293,7 +294,11 @@ class Conversation(
     fun discardWrite() {
         if (failedWrite == null) return
         failedWrite = null
-        current.value = current.value.copy(
+        val state = current.value
+        val grant = (state.turns.lastOrNull()?.workspace as? WorkspaceCard.StepEdit)?.grant
+        val restoringUndo = grant != null && state.submittedEdit?.revision == grant.revision + 2
+        current.value = state.copy(
+            submittedEdit = if (restoringUndo) state.confirmed.topic.plan else null,
             saving = false,
             writeFailed = false,
             pendingPlan = null,
@@ -476,7 +481,12 @@ class Conversation(
                 provider.chunks(origin.name, history, text).collect { output(it) }
                 return
             }
-            provider.withTools(origin.name, history, text, question).collect { piece ->
+            val grant = origin.stepGrant?.takeIf {
+                snapshot.excerpt != null && it.planId != ContextAssembler.DRAFT_PLAN
+            }
+            val pieces = if (grant != null) provider.withStep(origin.name, history, text, question, grant)
+                else provider.withTools(origin.name, history, text, question)
+            pieces.collect { piece ->
                 currentCoroutineContext().ensureActive()
                 val state = current.value
                 check(state.topic.id == origin.topic.id && state.toolsEnabled && provider === generator)
@@ -484,12 +494,40 @@ class Conversation(
                     is ReplyPiece.Text -> output(piece.value)
                     is ReplyPiece.Working -> current.value = state.copy(toolActivity = piece.label)
                     is ReplyPiece.Result -> {
+                        if (card != null) throw ReplyFailure("Only one tool result is allowed.")
+                        val edit = piece.card as? WorkspaceCard.StepEdit
+                        if (edit != null && (grant != edit.grant || !ContextAssembler.grantIsLive(state, grant))) {
+                            throw ReplyFailure("The selected step changed. Review it again.")
+                        }
                         card = piece.card
                         clearToolActivity()
                     }
                 }
             }
         }
+    }
+
+    internal fun dismissEdit(edit: WorkspaceCard.StepEdit) {
+        val state = current.value
+        val last = state.turns.lastOrNull() ?: return
+        if (last.workspace !== edit) return
+        current.value = state.copy(turns = state.turns.dropLast(1) + last.copy(workspace = null), submittedEdit = null)
+    }
+
+    internal fun applyEdit(edit: WorkspaceCard.StepEdit, undo: Boolean = false) {
+        val state = current.value
+        if (state.saving || state.pending || state.writeFailed || state.turns.lastOrNull()?.workspace !== edit ||
+            !state.direct || !state.toolsEnabled || !canWrite || voice.state.value.active) return
+        val grant = edit.grant
+        val plan = state.confirmed.topic.plan ?: return
+        if (state.topic.id != grant.topicId || state.topic.plan != plan || plan.id != grant.planId) return
+        if (undo) {
+            if (state.submittedEdit != plan || plan.revision != grant.revision + 1 ||
+                plan.steps.none { it.id == grant.stepId && it.text == edit.replacement }) return
+        } else if (!ContextAssembler.grantIsLive(state, grant)) return
+        val updated = plan.editStep(grant.stepId, if (undo) grant.stepText else edit.replacement, plan.revision)
+        current.value = state.copy(submittedEdit = updated, stepGrant = null)
+        updateSavedPlan(grant.topicId, plan.id, plan.revision, updated)
     }
 
     fun updatePlan(turn: Turn, steps: List<String>, completed: Set<Int>) {
@@ -642,6 +680,7 @@ class Conversation(
     }
 
     fun stop() {
+        (current.value.turns.lastOrNull()?.workspace as? WorkspaceCard.StepEdit)?.let(::dismissEdit)
         voice.end()
         cancelText()
         clearGrant()
@@ -680,6 +719,7 @@ class Conversation(
                 if (reply.isEmpty()) throw ReplyFailure("No reply was returned.")
                 ensureActive()
                 current.value = current.value.copy(
+                    submittedEdit = null,
                     turns = old.turns + Turn(question, reply, workspace = run.card,
                         privateTurn = old.privateNext, usedStep = grant?.confirmed == true),
                     privateNext = false,

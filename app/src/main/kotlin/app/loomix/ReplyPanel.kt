@@ -13,6 +13,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ReplyPanel(state: ConversationState, chat: Conversation, close: () -> Unit) {
     val turn = state.turns.lastOrNull() ?: return
+    val edit = turn.workspace as? WorkspaceCard.StepEdit
+    if (edit != null) {
+        StepEditReview(state, chat, edit, close)
+        return
+    }
     val reply = turn.reply
     val checklist = turn.workspace as? WorkspaceCard.Plan
     val tools = remember(reply) { proposals(reply) }
@@ -87,6 +92,41 @@ internal fun ReplyPanel(state: ConversationState, chat: Conversation, close: () 
                 }
             }
             if (unavailable) Label("Couldn’t open the link.", color = Apricot)
+        }
+    }
+}
+
+@Composable
+private fun StepEditReview(state: ConversationState, chat: Conversation, edit: WorkspaceCard.StepEdit, close: () -> Unit) {
+    val plan = state.confirmed.topic.plan
+    val submitted = state.submittedEdit
+    val grant = edit.grant
+    Panel("Review change", close) {
+        Label("Original step", color = Soft)
+        Label(grant.stepText)
+        Label("Suggested wording", color = Mint)
+        Label(edit.replacement, bold = true)
+        when {
+            state.saving -> Label("Saving…", color = Soft)
+            state.writeFailed && submitted != null -> {
+                Label("The change could not be saved.", color = Apricot)
+                Action("Retry save") { chat.retryWrite() }
+                Action("Discard failed save") { chat.discardWrite() }
+            }
+            plan != null && plan == submitted && plan.revision == grant.revision + 1 -> {
+                Label("Change saved on this phone.", color = Mint)
+                Action("Undo change") { chat.applyEdit(edit, undo = true) }
+            }
+            plan != null && plan == submitted && plan.revision == grant.revision + 2 ->
+                Label("Original wording restored.", color = Mint)
+            ContextAssembler.grantIsLive(state, grant) && !state.writeFailed -> {
+                Action("Apply change", Modifier.fillMaxWidth(), primary = true) { chat.applyEdit(edit) }
+                Action("Decline") {
+                    chat.dismissEdit(edit)
+                    close()
+                }
+            }
+            else -> Label("This suggestion is out of date. Reopen the saved plan.", color = Apricot)
         }
     }
 }

@@ -35,7 +35,14 @@ class Sarvam(private val key: String, private val persona: String) : ToolGenerat
         stream(messages(name, history, question), false).map { (it as ChatPiece.Text).value }
 
     override fun withTools(name: String, history: List<Turn>, question: String, original: String) =
-        toolConversation(messages(name, history, question, tools = true), original, ::stream) { payload ->
+        tools(name, history, question, original, null)
+
+    override fun withStep(name: String, history: List<Turn>, question: String, original: String, grant: StepGrant) =
+        tools(name, history, question, original, grant)
+
+    private fun tools(name: String, history: List<Turn>, question: String, original: String, grant: StepGrant?) =
+        toolConversation(messages(name, history, question, tools = true), original,
+            { messages, enabled -> stream(messages, enabled, grant != null) }, grant) { payload ->
             post("translate", payload.jsonBody()).opt("translated_text") as? String
                 ?: throw ReplyFailure("Sarvam returned no translation.")
         }
@@ -43,12 +50,12 @@ class Sarvam(private val key: String, private val persona: String) : ToolGenerat
     internal fun messages(name: String, history: List<Turn>, question: String, tools: Boolean = false) =
         sarvamMessages(persona, name, history, question, tools)
 
-    private fun stream(messages: JSONArray, tools: Boolean): Flow<ChatPiece> = callbackFlow {
+    private fun stream(messages: JSONArray, tools: Boolean, editAllowed: Boolean = false): Flow<ChatPiece> = callbackFlow {
         val body = JSONObject()
             .put("model", "sarvam-105b-conversations").put("messages", messages)
             .put("max_tokens", 512).put("reasoning_effort", JSONObject.NULL)
             .put("stream", true)
-        if (tools) body.put("tools", workspaceSchemas()).put("tool_choice", "auto")
+        if (tools) body.put("tools", workspaceSchemas(editAllowed)).put("tool_choice", "auto")
             .put("parallel_tool_calls", false)
         val call = request("v2/chat/completions", body.jsonBody())
         call.enqueue(object : Callback {

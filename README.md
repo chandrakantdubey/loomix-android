@@ -14,6 +14,8 @@ You can also compare options, highlight a sentence for a follow-up, or ask for a
 
 On a saved or draft plan, **Ask about this step** previews the selected step and progress count. Only that excerpt can join the next message, and only after you confirm. Editing the plan, switching topics, stopping, or changing providers cancels the grant.
 
+For example, select “Practise my opening” and ask “Can you turn this into one thing I can do in five minutes?” With Sarvam tools enabled, a saved step can receive a suggested rewrite. **Review change** shows both versions. Apply it, decline it or undo the saved change from the same review.
+
 ## Talk or type
 
 Start a voice session once. Loomix captions each turn after you finish speaking and listens again after it replies. Tap to interrupt or switch to typing. To listen with the microphone off, choose **Hear reply**.

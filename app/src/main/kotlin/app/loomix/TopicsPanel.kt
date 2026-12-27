@@ -55,7 +55,7 @@ internal fun TopicsPanel(state: ConversationState, chat: Conversation, close: ()
         }
         Label("Next request", bold = true)
         if (state.toolsEnabled) Label("Sarvam can request one tool. Translation shares an excerpt of the new message. " +
-            "Calculations and checklists go back to Sarvam with this context. Edits stay here unless added to a message.", color = Soft)
+            "Calculations and checklists go back to Sarvam with this context. Only a step you share can receive a suggested change.", color = Soft)
         val snapshot = state.inspect()
         snapshot.inspectLines().forEach { line ->
             Label(line, color = if (line.startsWith("Omitted") || line.startsWith("Plan")) Soft else Bright)

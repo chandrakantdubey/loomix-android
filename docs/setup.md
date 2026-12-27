@@ -74,7 +74,7 @@ Tap **Cloud off → Connect directly**. The app can now reach Sarvam over HTTPS 
 
 With a key installed, choose **Cloud off → Connect with tools** or **Sarvam → Enable tools**. This also enables tools during direct voice sessions. **Sarvam + tools** shows when they’re available. Tap it to turn off tools or disconnect. Changing this setting starts a fresh request history. Earlier exchanges remain visible.
 
-Sarvam 105B can answer directly or request one of three actions. Here are three examples.
+Sarvam 105B can answer directly or request one action.
 
 | Ask | What to look for |
 |---|---|
@@ -82,9 +82,11 @@ Sarvam 105B can answer directly or request one of three actions. Here are three 
 | Plan a photo walk in three steps. | Tap a step to mark it done. **Edit checklist → Save checklist** keeps edits for this session. **Save plan on device** opens a preview. Confirm the save or replacement to store the plan locally. **Add to draft** lets you share the changes on your next send. |
 | Translate into Hindi the words “The library opens at nine.” | [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) receives a matching excerpt from the latest message or transcript. The card shows both languages. |
 
-For a numbered list, open **Review plan** and add a title before saving. Each topic holds one saved plan. This version has no screen to reopen that plan after the session ends.
+For a numbered list, open **Review plan** and add a title before saving. Each topic holds one saved plan. Open it again from **Workspace → Open saved plan** or the home screen.
 
-Tool selection varies with the request. A card indicates a completed action. An ordinary text reply can also contain arithmetic, lists or translated text. With tools enabled, the first response waits for the model’s tool decision before displaying or speaking any text. This can delay ordinary answers. Calculations and checklists go back to 105B for a streamed follow-up. The translation itself becomes the reply. Extra requests can incur [charges](https://www.sarvam.ai/api-pricing). Translation uses `sarvam-translate:v1` in formal mode with up to 1,000 characters. Only English to Hindi has been checked live. The USB gateway and on-device models do not use these tools.
+To request a change, select an existing step, tap **Ask about this step → Include this step** and ask for a rewrite. If the model suggests one, open **Review change**. Check the original and proposed wording before choosing **Apply change** or **Decline**. **Undo change** restores the original wording while the same revision and reply are current.
+
+Tool selection varies with the request. A suggested edit needs your approval and a successful save. An ordinary text reply can also contain arithmetic, lists or translated text. With tools enabled, the first response waits for the model’s tool decision before displaying or speaking any text. This can delay ordinary answers. Calculations and checklists go back to 105B for a streamed follow-up. The translation itself becomes the reply. Extra requests can incur [charges](https://www.sarvam.ai/api-pricing). Translation uses `sarvam-translate:v1` in formal mode with up to 1,000 characters. Only English to Hindi has been checked live. The USB gateway and on-device models do not use these tools.
 
 ### Voice
 

@@ -12,6 +12,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 
 sealed interface WorkspaceCard {
+    data class StepEdit(val grant: StepGrant, val replacement: String) : WorkspaceCard
     data class Calculation(val expression: String, val value: String) : WorkspaceCard
     data class Plan(val title: String, val steps: List<String>, val completed: Set<Int> = emptySet()) : WorkspaceCard
     data class Translation(
@@ -26,6 +27,9 @@ sealed interface ReplyPiece {
 }
 
 interface ToolGenerator : Generator {
+    fun withStep(name: String, history: List<Turn>, question: String, original: String, grant: StepGrant) =
+        withTools(name, history, question, original)
+
     fun withTools(name: String, history: List<Turn>, question: String, original: String): Flow<ReplyPiece>
 }
 
@@ -42,7 +46,7 @@ internal val translationLanguages = mapOf(
 
 private val operators = mapOf("add" to "+", "subtract" to "−", "multiply" to "×", "divide" to "÷")
 
-internal fun workspaceSchemas(): JSONArray {
+internal fun workspaceSchemas(editAllowed: Boolean = false): JSONArray {
     val schemas = JSONArray()
     fun string() = JSONObject().put("type", "string")
     fun options(values: Collection<String>) = string().put("enum", JSONArray(values))
@@ -52,6 +56,9 @@ internal fun workspaceSchemas(): JSONArray {
         val function = JSONObject().put("name", name).put("description", description).put("parameters", params)
         schemas.put(JSONObject().put("type", "function").put("function", function))
     }
+    if (editAllowed) define("suggest_step_edit",
+        "Propose a complete replacement for the selected step only when asked to revise it. The user must approve it.",
+        "target" to options(listOf("selected")), "replacement" to string().put("maxLength", SavedPlan.MAX_STEP_LENGTH))
     define("calculate", "Evaluate one arithmetic operation on two signed decimals without units or commas.",
         "operation" to options(operators.keys), "left" to string(), "right" to string())
     define("create_plan", "Show an editable checklist for a requested plan. Use a short title and 2 to 8 concise steps.",
@@ -75,7 +82,7 @@ private fun field(value: Any?, max: Int): String {
 private val decimal = Regex("""-?[0-9]{1,18}(?:\.[0-9]{1,10})?""")
 
 internal suspend fun runTool(
-    call: ChatPiece.Call, original: String, translate: suspend (JSONObject) -> String,
+    call: ChatPiece.Call, original: String, grant: StepGrant? = null, translate: suspend (JSONObject) -> String,
 ): WorkspaceCard {
     // Bound recursion before using Android's recursive JSON parser, even for malformed input.
     if (call.arguments.length > 8192 || call.arguments.count { it == '{' || it == '[' } > 64) invalid()
@@ -96,6 +103,15 @@ internal suspend fun runTool(
         return BigDecimal(text)
     }
     return when (call.name) {
+        "suggest_step_edit" -> {
+            requireKeys("target", "replacement")
+            if (grant == null || !grant.confirmed || grant.route != RequestRoute.Direct ||
+                grant.planId == ContextAssembler.DRAFT_PLAN || args.opt("target") != "selected" ||
+                !call.id.matches(Regex("[A-Za-z0-9_-]{1,128}"))) invalid()
+            val replacement = field(args.opt("replacement"), SavedPlan.MAX_STEP_LENGTH)
+            if (replacement == grant.stepText || replacement.any { it.isISOControl() }) invalid()
+            WorkspaceCard.StepEdit(grant, replacement)
+        }
         "calculate" -> {
             requireKeys("left", "right", "operation")
             val left = number("left")
@@ -142,6 +158,7 @@ internal suspend fun runTool(
 internal fun toolConversation(
     messages: JSONArray, original: String,
     request: (JSONArray, Boolean) -> Flow<ChatPiece>,
+    grant: StepGrant? = null,
     translate: suspend (JSONObject) -> String,
 ): Flow<ReplyPiece> = flow {
     // A stream may start with a guessed answer before it requests a tool.
@@ -165,13 +182,18 @@ internal fun toolConversation(
         "translate_text" -> "Translating with Sarvam"
         "calculate" -> "Calculating on this phone"
         "create_plan" -> "Preparing a checklist"
+        "suggest_step_edit" -> "Preparing a suggestion"
         else -> invalid()
     }
     emit(ReplyPiece.Working(activity))
-    val card = runTool(call, original, translate)
+    val card = runTool(call, original, grant, translate)
     currentCoroutineContext().ensureActive()
     emit(ReplyPiece.Result(card))
     val result = when (card) {
+        is WorkspaceCard.StepEdit -> {
+            emit(ReplyPiece.Text("I suggest this wording. " + card.replacement))
+            return@flow
+        }
         is WorkspaceCard.Calculation -> JSONObject().put("expression", card.expression).put("result", card.value)
         is WorkspaceCard.Plan -> JSONObject().put("checklist", card.title).put("steps", JSONArray(card.steps))
         is WorkspaceCard.Translation -> {
