@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +47,10 @@ internal class PlanEditorSession(
     var message: String? = null
         private set
     var proposed: SavedPlan? = null
+        private set
+    var selected: Int = 0
+        private set
+    var asking: Boolean = false
         private set
     private var submitting = false
 
@@ -87,6 +92,47 @@ internal class PlanEditorSession(
         undo = sheet
         sheet = sheet.copy(lines = sheet.lines + "")
         message = null
+    }
+
+    fun select(index: Int) {
+        if (index in sheet.lines.indices) selected = index
+    }
+
+    fun beginAsk(): Boolean {
+        if (!canEdit || sheet.lines.getOrNull(selected).isNullOrBlank()) return false
+        val text = sheet.lines[selected].trim()
+        chat.previewStep(
+            ContextAssembler.DRAFT_PLAN, 0, "step-$selected", text,
+            sheet.completed.size, sheet.lines.size,
+        )
+        asking = true
+        message = null
+        return true
+    }
+
+    fun cancelAsk() {
+        if (!asking) return
+        chat.cancelStepPreview()
+        asking = false
+    }
+
+    fun confirmAsk(): Boolean {
+        if (!asking) return false
+        val text = sheet.lines.getOrNull(selected)?.trim().orEmpty()
+        val grant = chat.state.value.stepGrant
+        if (grant == null || grant.stepText != text) {
+            chat.cancelStepPreview()
+            asking = false
+            message = "The selected step changed. Review it again before sending."
+            return false
+        }
+        val ok = chat.confirmStepGrant()
+        asking = false
+        if (ok) {
+            chat.edit("Make this step easier")
+            message = "The next send includes only this step. Review the draft before sending."
+        }
+        return ok
     }
 
     fun removeStep(index: Int) {
@@ -308,12 +354,16 @@ internal fun PlanEditor(
     var undo by remember(session) { mutableStateOf(session.undo) }
     var phase by remember(session) { mutableStateOf(session.phase) }
     var message by remember(session) { mutableStateOf(session.message) }
+    var selected by remember(session) { mutableIntStateOf(session.selected) }
+    var asking by remember(session) { mutableStateOf(session.asking) }
     fun refresh() {
         title = session.title
         sheet = session.sheet
         undo = session.undo
         phase = session.phase
         message = session.message
+        selected = session.selected
+        asking = session.asking
         onChanged()
     }
     LaunchedEffect(state.topic.id, state.confirmed, state.planStatus, state.saving, state.writeFailed, state.error) {
@@ -341,15 +391,20 @@ internal fun PlanEditor(
                         contentDescription = if (done) "Mark step ${index + 1} not done" else "Mark step ${index + 1} done"
                     },
                     enabled = editable,
+                    primary = selected == index,
                 ) {
                     session.toggle(index)
                     refresh()
                 }
                 Spacer(Modifier.width(8.dp))
                 Field(line, {
+                    session.select(index)
                     session.editStep(index, it)
                     refresh()
-                }, "Step ${index + 1}", Modifier.weight(1f), readOnly = !editable)
+                }, "Step ${index + 1}", Modifier.weight(1f), readOnly = !editable, onFocus = {
+                    session.select(index)
+                    refresh()
+                })
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -374,6 +429,23 @@ internal fun PlanEditor(
                 onSessionSave()
             }
             Label("Save checklist keeps edits for this session only.", color = Soft, size = size)
+        }
+        if (!asking) {
+            Action("Ask about this step", full, enabled = editable && sheet.lines.getOrNull(selected)?.isNotBlank() == true) {
+                session.beginAsk()
+                refresh()
+            }
+        } else {
+            Label("This send will include only the selected step and progress.", color = Soft, size = size)
+            Label(chatPreview(session), size = size)
+            Action("Include this step", full, primary = true) {
+                session.confirmAsk()
+                refresh()
+            }
+            Action("Cancel step request", full) {
+                session.cancelAsk()
+                refresh()
+            }
         }
     }
     when (phase) {
@@ -435,4 +507,9 @@ internal fun PlanEditor(
     if (state.topic.id != session.binding.topicId) {
         Label("This topic changed. Open the plan again before saving.", color = Apricot, size = size)
     }
+}
+
+private fun chatPreview(session: PlanEditorSession): String {
+    val text = session.sheet.lines.getOrNull(session.selected).orEmpty().trim()
+    return "Selected step — $text\nProgress — ${session.sheet.completed.size} of ${session.sheet.lines.size} done"
 }

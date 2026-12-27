@@ -70,6 +70,13 @@ class SavedPlanSessionTest {
         session.sync(chat.state.value)
         assertEquals("Ask a question", store.stored!!.topic.plan!!.steps.first { it.id == "s2" }.text)
         assertEquals("s1", store.stored!!.topic.plan!!.steps[0].id)
+        assertTrue(session.canEdit)
+        assertFalse(session.dirty)
+        assertTrue(session.toggle("s1"))
+        idle(chat)
+        session.sync(chat.state.value)
+        assertTrue(session.canEdit)
+        assertFalse(store.stored!!.topic.plan!!.steps.first { it.id == "s1" }.done)
     }
 
     @Test fun staleSessionCannotEditAnotherTopic() = runBlocking {
@@ -132,5 +139,23 @@ class SavedPlanSessionTest {
         idle(chat)
         assertEquals("plan-1", store.stored!!.topic.plan!!.id)
         assertEquals("Pitch", store.stored!!.topic.plan!!.title)
+    }
+
+    @Test fun blankSavedStepEditDoesNotCrashAndCannotSave() = runBlocking {
+        val store = Store()
+        val chat = chat(this, store)
+        ready(chat)
+        chat.savePlan(chat.state.value.topic.id, plan())
+        idle(chat)
+        val session = SavedPlanSession.open(chat, chat.state.value)!!
+        session.editStep("s2", "")
+        assertEquals("", session.draftText("s2"))
+        assertEquals("Close", session.steps.first { it.id == "s2" }.text)
+        assertFalse(session.saveEdits())
+        assertEquals("Each title and step needs text before saving.", session.message)
+        session.editStep("s2", "Ask a question")
+        assertTrue(session.saveEdits())
+        idle(chat)
+        assertEquals("Ask a question", store.stored!!.topic.plan!!.steps.first { it.id == "s2" }.text)
     }
 }

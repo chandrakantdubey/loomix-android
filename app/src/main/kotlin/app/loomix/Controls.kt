@@ -99,6 +99,7 @@ internal fun Field(
     maxLines: Int = 3,
     secret: Boolean = false,
     readOnly: Boolean = false,
+    onFocus: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -106,7 +107,10 @@ internal fun Field(
     val shape = RoundedCornerShape(if (trailing != null) 30.dp else 18.dp)
     BasicTextField(
         value, update,
-        modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+        modifier.fillMaxWidth().onFocusChanged {
+            focused = it.isFocused
+            if (it.isFocused) onFocus?.invoke()
+        }
             .background(if (trailing != null) Surface else Night, shape)
             .border(1.dp, border, shape).semantics { contentDescription = hint },
         readOnly = readOnly, singleLine = maxLines == 1, maxLines = maxLines,

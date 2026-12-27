@@ -13,7 +13,9 @@ class VaultRoundTripTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val alias = "vault-test-" + UUID.randomUUID()
         val file = "$alias.db"
-        fun open() = Room.databaseBuilder(context, PrivateDatabase::class.java, file).build()
+        fun open() = Room.databaseBuilder(context, PrivateDatabase::class.java, file)
+            .addMigrations(MIGRATION_1_2)
+            .build()
         val marker = "fictional-step-" + UUID.randomUUID()
         fun topic() = Topic("Practice", plan = SavedPlan.create(
             "Rehearsal", List(12) { marker.padEnd(240, 'x') }, setOf(1, 4)

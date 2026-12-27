@@ -72,13 +72,14 @@ fun ConversationScreen(conversation: Conversation) {
             Header(state, { open(PanelType.Name) }, { open(PanelType.Settings) }) {
                 open(if (panel == PanelType.Cloud) null else PanelType.Cloud)
             }
-            if (panel == null && (state.topic.title != "Home" || state.saving || state.shareNote)) {
+            if (panel == null && (state.topic.title != "Home" || state.saving || state.shareNote || state.privateNext)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .clickable(role = Role.Button) { open(PanelType.Topics) }
                     .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Glyph(Icons.AutoMirrored.Rounded.List, Mint)
                     Label(state.topic.title, Modifier.weight(1f).padding(start = 10.dp), lines = 1)
                     if (state.saving) Label("Saving…", color = Soft, size = 14)
+                    if (state.privateNext) Label("Next turn unsaved", color = Mint, size = 14)
                     if (state.shareNote) Label("Note shared", color = Apricot, size = 14)
                     Glyph(Icons.Rounded.KeyboardArrowDown, Soft)
                 }

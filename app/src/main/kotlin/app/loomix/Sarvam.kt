@@ -40,22 +40,8 @@ class Sarvam(private val key: String, private val persona: String) : ToolGenerat
                 ?: throw ReplyFailure("Sarvam returned no translation.")
         }
 
-    private fun messages(name: String, history: List<Turn>, question: String, tools: Boolean = false): JSONArray {
-        val messages = JSONArray()
-        fun add(role: String, text: String) {
-            messages.put(JSONObject().put("role", role).put("content", text))
-        }
-        val capabilities = if (tools) "\nUse calculate for arithmetic, create_plan for requested plans or " +
-            "checklists and translate_text for translating excerpts of the current message. " +
-            "After a tool returns, explain the result briefly. The user can see the tool output below you." else ""
-        add("system", persona + capabilities + "\n" + JSONObject().put("name", name))
-        history.forEach {
-            add("user", it.question)
-            add("assistant", it.reply)
-        }
-        add("user", question)
-        return messages
-    }
+    internal fun messages(name: String, history: List<Turn>, question: String, tools: Boolean = false) =
+        sarvamMessages(persona, name, history, question, tools)
 
     private fun stream(messages: JSONArray, tools: Boolean): Flow<ChatPiece> = callbackFlow {
         val body = JSONObject()
@@ -123,6 +109,25 @@ class Sarvam(private val key: String, private val persona: String) : ToolGenerat
                 }
             })
         }
+}
+
+internal fun sarvamMessages(
+    persona: String, name: String, history: List<Turn>, question: String, tools: Boolean = false,
+): JSONArray {
+    val messages = JSONArray()
+    fun add(role: String, text: String) {
+        messages.put(JSONObject().put("role", role).put("content", text))
+    }
+    val capabilities = if (tools) "\nUse calculate for arithmetic, create_plan for requested plans or " +
+        "checklists and translate_text for translating excerpts of the current message. " +
+        "After a tool returns, explain the result briefly. The user can see the tool output below you." else ""
+    add("system", persona + capabilities + "\n" + JSONObject().put("name", name))
+    history.forEach {
+        add("user", it.question)
+        add("assistant", it.reply)
+    }
+    add("user", question)
+    return messages
 }
 
 internal fun JSONObject.jsonBody() = toString().toRequestBody("application/json".toMediaType())

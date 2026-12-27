@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
 
 class CompanionModel(app: Application) : AndroidViewModel(app) {
     private val access = DeviceAccess(app)
-    val conversation = Conversation(viewModelScope, access, Vault(app), ::Gateway)
+    private val vault = Vault(app)
+    val conversation = Conversation(viewModelScope, access, vault, vault, ::Gateway)
     private val memoryCallbacks = object : ComponentCallbacks2 {
         override fun onTrimMemory(level: Int) {
             conversation.onTrimMemory(level)

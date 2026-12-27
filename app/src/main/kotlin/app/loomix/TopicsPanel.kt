@@ -56,15 +56,26 @@ internal fun TopicsPanel(state: ConversationState, chat: Conversation, close: ()
         Label("Next request", bold = true)
         if (state.toolsEnabled) Label("Sarvam can request one tool. Translation shares an excerpt of the new message. " +
             "Calculations and checklists go back to Sarvam with this context. Edits stay here unless added to a message.", color = Soft)
-        Label("Companion · ${state.name.ifEmpty { "Unnamed" }}")
-        Label("Note · " + if (state.local != null || state.shareNote)
-            topic.note.ifBlank { "None" } else "Excluded")
-        state.history().forEach { turn ->
-            Label(turn.question, color = Soft)
-            Label(turn.reply)
+        val snapshot = state.inspect()
+        snapshot.inspectLines().forEach { line ->
+            Label(line, color = if (line.startsWith("Omitted") || line.startsWith("Plan")) Soft else Bright)
         }
-        Label("Message · ${state.draft.ifBlank { "No draft" }}")
-        Label("Topic titles stay local. The conversation and draft last for this session. Switching topics ends voice.", color = Soft)
+        snapshot.overflow?.let { Label(it, color = Apricot) }
+        Label("Credentials and private behavior instructions stay out of this view. Switching topics ends voice.", color = Soft)
+        Label("Conversation archive", bold = true)
+        Action(if (state.retainArchive || state.preferences.retainConversations) "Stop saving across topics" else "Save conversations across topics", full) {
+            chat.retainConversations(!(state.retainArchive || state.preferences.retainConversations))
+        }
+        Action(if (state.privateNext) "Cancel private turn" else "Keep next turn out of history", full) {
+            chat.privateNext(!state.privateNext)
+        }
+        Label("Kept turns stay on this phone. Opening them does not send them to a provider.", color = Soft)
+        if (state.turns.isNotEmpty()) {
+            if (state.retainArchive) Action("Remove last turn from history", full) { state.turns.lastOrNull()?.let(chat::markPrivate) }
+            Action("Export kept conversation", full) { chat.exportArchive() }
+        }
+        state.archiveExport?.let { Label(it, color = Soft) }
+        Action("Delete kept conversation", full, tint = Apricot) { chat.deleteArchive() }
         if (confirm) {
             Label("Delete this topic, note, draft and conversation?")
             Action("Delete permanently", full, tint = Apricot) { chat.deleteTopic(); close() }

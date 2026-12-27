@@ -24,6 +24,7 @@ data class Preferences(
     val largerText: Boolean = false,
     val skipNaming: Boolean = false,
     val quickLocal: Boolean = false,
+    val retainConversations: Boolean = false,
 )
 
 private val Context.settings by preferencesDataStore("preferences")
@@ -37,13 +38,14 @@ internal class Settings(private val context: Context) {
     private val larger = booleanPreferencesKey("largerText")
     private val quickLocal = booleanPreferencesKey("quickLocal")
     private val skipNaming = booleanPreferencesKey("skipNaming")
+    private val retainConversations = booleanPreferencesKey("retainConversations")
 
     suspend fun load(): Preferences {
         val values = context.settings.data.first()
         return Preferences(Detail.entries.find { it.name == values[detail] } ?: Detail.Auto,
             values[portrait] ?: true, values[still] ?: false,
             values[speed] ?: 100, values[language] ?: "auto", values[larger] ?: false, values[skipNaming] ?: false,
-            values[quickLocal] ?: false)
+            values[quickLocal] ?: false, values[retainConversations] ?: false)
     }
 
     suspend fun save(value: Preferences) {
@@ -56,6 +58,7 @@ internal class Settings(private val context: Context) {
             it[larger] = value.largerText
             it[quickLocal] = value.quickLocal
             it[skipNaming] = value.skipNaming
+            it[retainConversations] = value.retainConversations
         }
     }
 }
@@ -102,6 +105,10 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, close: () 
         Label(if (chat.access?.debug == true)
             "Choose a reply provider in the top bar. Cloud access starts off. Voice ends when you leave Loomix."
             else "This build can only generate on this phone. Manage your Qwen files in the top bar.", color = Soft)
+        Action(if (prefs.retainConversations) "Stop keeping conversations" else "Keep conversations on this phone") {
+            chat.retainConversations(!prefs.retainConversations)
+        }
+        Label("Keeping a conversation stores approved turns on this phone. Opening them later does not send them.", color = Soft)
         Action("Disconnect providers") { chat.disable(); close() }
     }
 }

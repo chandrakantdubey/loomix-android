@@ -51,17 +51,21 @@ class Gateway(private val code: String) : Generator {
         }
 
     internal fun request(name: String, history: List<Turn>, question: String): Request {
-        val turns = JSONArray()
-        history.forEach {
-            turns.put(JSONObject().put("question", it.question).put("reply", it.reply))
-        }
-        val payload = JSONObject().put("name", name).put("history", turns).put("question", question)
+        val payload = gatewayPayload(name, history, question)
         return Request.Builder()
             .url("http://127.0.0.1:8787/reply")
             .header("Authorization", "Bearer $code")
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()
     }
+}
+
+internal fun gatewayPayload(name: String, history: List<Turn>, question: String): JSONObject {
+    val turns = JSONArray()
+    history.forEach {
+        turns.put(JSONObject().put("question", it.question).put("reply", it.reply))
+    }
+    return JSONObject().put("name", name).put("history", turns).put("question", question)
 }
 
 private fun invalidReply() = ReplyFailure("No usable reply came back. Try again.")

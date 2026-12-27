@@ -65,16 +65,23 @@ internal class SavedPlanSession(
         private set
     var steps: List<PlanStep> = steps
         private set
+    private var drafts: MutableMap<String, String> = steps.associate { it.id to it.text }.toMutableMap()
     var phase: SavedPlanPhase = SavedPlanPhase.Editing
         private set
     var message: String? = null
         private set
     var dirty: Boolean = false
         private set
+    var selectedId: String? = steps.firstOrNull()?.id
+        private set
+    var asking: Boolean = false
+        private set
     private var submitting = false
 
     val canEdit: Boolean get() = phase == SavedPlanPhase.Editing && !submitting
     val nextStep: PlanStep? get() = steps.firstOrNull { !it.done }
+
+    fun draftText(stepId: String): String = drafts[stepId] ?: steps.firstOrNull { it.id == stepId }?.text.orEmpty()
 
     fun editTitle(value: String) {
         if (!canEdit || value.length > SavedPlan.MAX_TITLE_LENGTH) return
@@ -83,11 +90,59 @@ internal class SavedPlanSession(
         message = null
     }
 
+    fun select(stepId: String) {
+        if (steps.any { it.id == stepId }) selectedId = stepId
+    }
+
+    fun beginAsk(): Boolean {
+        if (!canEdit || dirty) {
+            message = "Save text edits before asking about a step."
+            return false
+        }
+        val step = steps.firstOrNull { it.id == selectedId } ?: return false
+        if (step.text.isBlank()) return false
+        chat.previewStep(planId, revision, step.id, step.text, steps.count { it.done }, steps.size)
+        asking = true
+        message = null
+        return true
+    }
+
+    fun cancelAsk() {
+        if (!asking) return
+        chat.cancelStepPreview()
+        asking = false
+    }
+
+    fun confirmAsk(): Boolean {
+        if (!asking) return false
+        val step = steps.firstOrNull { it.id == selectedId }
+        val grant = chat.state.value.stepGrant
+        if (step == null || grant == null || grant.stepText != step.text || grant.revision != revision) {
+            chat.cancelStepPreview()
+            asking = false
+            message = "The selected step changed. Review it again before sending."
+            return false
+        }
+        val ok = chat.confirmStepGrant()
+        asking = false
+        if (ok) {
+            chat.edit("Make this step easier")
+            message = "The next send includes only this step. Review the draft before sending."
+        }
+        return ok
+    }
+
     fun editStep(stepId: String, value: String) {
         if (!canEdit || value.length > SavedPlan.MAX_STEP_LENGTH) return
-        steps = steps.map { if (it.id == stepId) it.copy(text = value) else it }
+        if (steps.none { it.id == stepId }) return
+        selectedId = stepId
+        drafts[stepId] = value
+        if (value.isNotBlank()) {
+            steps = steps.map { if (it.id == stepId) it.copy(text = value) else it }
+        }
         dirty = true
         message = null
+        if (asking) cancelAsk()
     }
 
     fun toggle(stepId: String): Boolean {
@@ -106,20 +161,23 @@ internal class SavedPlanSession(
 
     fun addStep() {
         if (!canEdit || steps.size >= SavedPlan.MAX_STEPS) return
-        steps = steps + PlanStep(java.util.UUID.randomUUID().toString(), "New step")
+        val added = PlanStep(java.util.UUID.randomUUID().toString(), "New step")
+        steps = steps + added
+        drafts[added.id] = added.text
         dirty = true
     }
 
     fun removeStep(stepId: String) {
         if (!canEdit || steps.size <= SavedPlan.MIN_STEPS) return
         steps = steps.filterNot { it.id == stepId }
+        drafts.remove(stepId)
         dirty = true
     }
 
     fun saveEdits(): Boolean {
         if (!canEdit || !dirty || !bound()) return false
         val cleanTitle = title.trim()
-        if (cleanTitle.isEmpty() || steps.any { it.text.trim().isEmpty() }) {
+        if (cleanTitle.isEmpty() || steps.any { draftText(it.id).trim().isEmpty() }) {
             message = "Each title and step needs text before saving."
             return false
         }
@@ -127,7 +185,7 @@ internal class SavedPlanSession(
             SavedPlan(
                 id = planId,
                 title = cleanTitle,
-                steps = steps.map { it.copy(text = it.text.trim()) },
+                steps = steps.map { it.copy(text = draftText(it.id).trim()) },
                 revision = revision + 1,
                 updated = clock(),
             )
@@ -212,8 +270,19 @@ internal class SavedPlanSession(
                 revision = confirmed.revision
                 title = confirmed.title
                 steps = confirmed.steps
+                drafts = confirmed.steps.associate { it.id to it.text }.toMutableMap()
                 dirty = false
                 message = if (state.planStatus == PlanStatus.Saved) "Saved on this phone." else message
+            }
+            // A finished write can leave the editor in Saving if a later state pass
+            // still reports the durable acknowledgement. Re-enable once the write settled.
+            confirmed != null && confirmed.id == planId && confirmed.revision == revision &&
+                phase == SavedPlanPhase.Saving && !state.saving &&
+                state.planStatus != PlanStatus.Saving && state.planStatus != PlanStatus.Failed -> {
+                submitting = false
+                phase = SavedPlanPhase.Editing
+                dirty = false
+                if (state.planStatus == PlanStatus.Saved) message = "Saved on this phone."
             }
             confirmed != null && confirmed.id != planId -> {
                 submitting = false
@@ -241,6 +310,7 @@ internal class SavedPlanSession(
         revision = confirmed.revision
         title = confirmed.title
         steps = confirmed.steps
+        drafts = confirmed.steps.associate { it.id to it.text }.toMutableMap()
         dirty = false
     }
 
@@ -265,12 +335,18 @@ internal fun SavedPlanPanel(
     var phase by remember(session) { mutableStateOf(session.phase) }
     var message by remember(session) { mutableStateOf(session.message) }
     var dirty by remember(session) { mutableStateOf(session.dirty) }
+    var selectedId by remember(session) { mutableStateOf(session.selectedId) }
+    var asking by remember(session) { mutableStateOf(session.asking) }
+    var canEditNow by remember(session) { mutableStateOf(session.canEdit) }
     fun refresh() {
         title = session.title
         steps = session.steps
         phase = session.phase
         message = session.message
         dirty = session.dirty
+        selectedId = session.selectedId
+        asking = session.asking
+        canEditNow = session.canEdit
     }
     LaunchedEffect(state.topic.id, state.confirmed, state.planStatus, state.saving, state.writeFailed, state.error) {
         session.sync(state)
@@ -278,7 +354,7 @@ internal fun SavedPlanPanel(
         if (state.confirmed.topic.plan == null && phase != SavedPlanPhase.Saving) close()
     }
     val size = if (state.preferences.largerText) 21 else 16
-    val editable = session.canEdit && state.topic.id == session.topicId
+    val editable = canEditNow && state.topic.id == session.topicId
     val done = steps.count { it.done }
     Panel(title.ifBlank { "Saved plan" }, close) {
         Label("$done of ${steps.size} done", color = Mint, size = size)
@@ -301,10 +377,14 @@ internal fun SavedPlanPanel(
                     refresh()
                 }
                 Spacer(Modifier.width(8.dp))
-                Field(step.text, {
+                Field(session.draftText(step.id), {
+                    session.select(step.id)
                     session.editStep(step.id, it)
                     refresh()
-                }, "Step ${index + 1}", Modifier.weight(1f), readOnly = !editable)
+                }, "Step ${index + 1}", Modifier.weight(1f), readOnly = !editable, onFocus = {
+                    session.select(step.id)
+                    refresh()
+                })
             }
         }
         if (phase == SavedPlanPhase.Editing) {
@@ -325,6 +405,24 @@ internal fun SavedPlanPanel(
             Action("Delete plan", Modifier.fillMaxWidth(), enabled = editable) {
                 session.beginDelete()
                 refresh()
+            }
+            if (!asking) {
+                Action("Ask about this step", Modifier.fillMaxWidth(), enabled = editable && !dirty) {
+                    session.beginAsk()
+                    refresh()
+                }
+            } else {
+                val step = steps.firstOrNull { it.id == selectedId }
+                Label("This send will include only the selected step and progress.", color = Soft, size = size)
+                Label("Selected step — ${step?.text.orEmpty()}\nProgress — $done of ${steps.size} done", size = size)
+                Action("Include this step", Modifier.fillMaxWidth(), primary = true) {
+                    session.confirmAsk()
+                    refresh()
+                }
+                Action("Cancel step request", Modifier.fillMaxWidth()) {
+                    session.cancelAsk()
+                    refresh()
+                }
             }
         }
         if (phase == SavedPlanPhase.ConfirmDelete) {

@@ -19,11 +19,13 @@ import kotlinx.coroutines.sync.withLock
 data class Turn(
     val question: String, val reply: String, val playedUntil: Int = reply.length,
     val workspace: WorkspaceCard? = null,
+    val privateTurn: Boolean = false,
+    val usedStep: Boolean = false,
 ) {
     init { require(playedUntil in 0..reply.length) }
 
     // Keep generated text available to the reader without treating queued speech as played.
-    internal fun forContext(): Turn? = when (playedUntil) {
+    internal fun forContext(): Turn? = if (privateTurn || usedStep) null else when (playedUntil) {
         0 -> null
         reply.length -> if (workspace == null) this else copy(workspace = null)
         else -> Turn(question, reply.take(playedUntil))
@@ -53,6 +55,11 @@ data class ConversationState(
     val pending: Boolean = false,
     val partialReply: String = "",
     val error: String? = null,
+    val stepGrant: StepGrant? = null,
+    val archiveTurns: List<Turn> = emptyList(),
+    val retainArchive: Boolean = false,
+    val privateNext: Boolean = false,
+    val archiveExport: String? = null,
 ) {
     // Reconnecting, changing providers or revoking shared context fences off earlier replies.
     val canReadAloud get() = direct && !pending && turns.size > contextStart &&
@@ -60,15 +67,9 @@ data class ConversationState(
         turns.lastOrNull()?.let { it.reply.isNotBlank() && it.playedUntil == it.reply.length } == true
     val name get() = profile.name
     val topic get() = profile.topic
-    fun history(now: Long = System.currentTimeMillis()) =
-        if (topic.valid(now)) turns.drop(contextStart).takeLast(3).mapNotNull(Turn::forContext)
-        else emptyList()
-    fun input(question: String, now: Long = System.currentTimeMillis()): String {
-        if (topic.note.isBlank() || !topic.valid(now) || (local == null && !shareNote)) return question
-        val message = "Saved note — ${topic.note}\n\n$question"
-        if (message.length > 1200) throw ReplyFailure("Shorten your message or turn off the saved note.")
-        return message
-    }
+    fun history(now: Long = System.currentTimeMillis()) = assembledHistory(now)
+    fun input(question: String, now: Long = System.currentTimeMillis()) = assembledInput(question, now)
+    fun inspect(now: Long = System.currentTimeMillis()) = ContextAssembler.inspect(this, now)
 }
 
 fun interface Generator {
@@ -85,6 +86,7 @@ class Conversation(
     private val scope: CoroutineScope,
     val access: DeviceAccess? = null,
     private val memory: Memory? = null,
+    private val archive: ArchiveStore? = null,
     private val connect: (String) -> Generator,
 ) {
     private val clock: () -> Long = { System.currentTimeMillis() }
@@ -97,6 +99,8 @@ class Conversation(
 
     private data class Session(val turns: List<Turn>, val draft: String, val contextStart: Int)
     private val parked = mutableMapOf<String, Session>()
+    private val archiveLock = Mutex()
+    private var restoreVersion = 0L
     private val writes = Mutex()
     private var revision = 0
     private var canWrite = true
@@ -111,6 +115,7 @@ class Conversation(
                 val profile = saved?.purge(clock()) ?: Profile()
                 current.value = current.value.copy(profile = profile, confirmed = profile, ready = true)
                 if (profile != saved) persist(profile)
+                restoreArchive(profile.topic.id)
             }.onFailure {
                 canWrite = false
                 current.value = current.value.copy(ready = true,
@@ -120,9 +125,57 @@ class Conversation(
         access?.let { device ->
             scope.launch {
                 runCatching { device.settings.load() }.onSuccess {
-                    current.value = current.value.copy(preferences = it)
+                    current.value = current.value.copy(
+                        preferences = it,
+                        retainArchive = it.retainConversations,
+                    )
+                    restoreArchive(current.value.topic.id)
                 }.onFailure { voiceError("Settings unavailable. Using defaults.") }
             }
+        }
+    }
+
+
+    private fun archiveOperation(action: suspend ArchiveStore.() -> Unit) {
+        val store = archive ?: return
+        scope.launch {
+            try {
+                archiveLock.withLock { store.action() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                voiceError("Conversation storage failed. Check the saved conversation before leaving.")
+            }
+        }
+    }
+
+    private fun restoreArchive(topicId: String) {
+        if (!current.value.retainArchive) return
+        val version = ++restoreVersion
+        archiveOperation {
+            val thread = read(topicId) ?: return@archiveOperation
+            require(thread.topicId == topicId && thread.turns.all { it.topicId == topicId })
+            if (thread.retainUntil > 0 && clock() >= thread.retainUntil) {
+                delete(topicId)
+                return@archiveOperation
+            }
+            val state = current.value
+            if (version != restoreVersion || !state.retainArchive || state.topic.id != topicId ||
+                state.turns.isNotEmpty() || state.pending) return@archiveOperation
+            val restored = thread.turns.filterNot { it.private }.map { it.toTurn() }
+            current.value = state.copy(turns = restored, archiveTurns = restored, contextStart = restored.size)
+        }
+    }
+
+    private fun persistArchive(removal: Boolean = false) {
+        val state = current.value
+        if (!state.retainArchive && !removal) return
+        val topicId = state.topic.id
+        val approved = state.turns.filter { !it.privateTurn && it.question.isNotBlank() }
+        if (approved.isEmpty() && !removal) return
+        archiveOperation {
+            if (approved.isEmpty()) delete(topicId)
+            else write(ArchiveThread.fromTurns(topicId, approved, clock()))
         }
     }
 
@@ -228,6 +281,8 @@ class Conversation(
         if (!matches || (intendedPlan?.id == planId && intendedPlan.revision != expectedRevision)) return
         current.value = current.value.copy(pendingPlan = null, error = null)
         persist(withPlan(topicId, null), planWrite = true)
+        clearGrant()
+        clearArchiveGrant(topicId)
     }
 
     fun retryWrite() {
@@ -267,8 +322,13 @@ class Conversation(
         val session = parked.remove(next.active)
         val expired = !next.topic.valid(System.currentTimeMillis())
         current.value = old.copy(pendingPlan = null, turns = session?.turns.orEmpty(), draft = session?.draft.orEmpty(),
-            contextStart = if (expired) session?.turns?.size ?: 0 else session?.contextStart ?: 0, shareNote = false, error = null)
+            contextStart = if (expired) session?.turns?.size ?: 0 else session?.contextStart ?: 0, shareNote = false,
+            error = null, stepGrant = null, archiveExport = null, archiveTurns = emptyList())
         persist(if (expired) next.revise("") else next)
+        if (forget) {
+            archiveOperation { delete(old.topic.id) }
+        }
+        restoreArchive(next.active)
     }
 
     fun deleteTopic() {
@@ -278,9 +338,10 @@ class Conversation(
     }
 
     fun clearTurns() {
+        restoreVersion++
         stop()
         current.value = current.value.copy(turns = emptyList(), contextStart = 0,
-            draft = "", shareNote = false, error = null)
+            draft = "", shareNote = false, error = null, stepGrant = null, archiveExport = null, archiveTurns = emptyList())
     }
 
     fun saveNote(note: String, expires: Long = 0) {
@@ -294,15 +355,102 @@ class Conversation(
     fun shareNote(allow: Boolean) {
         if (!current.value.assisted) return
         stop()
-        current.value = current.value.copy(shareNote = allow, contextStart = current.value.turns.size)
+        current.value = current.value.copy(shareNote = allow, contextStart = current.value.turns.size, stepGrant = null)
     }
 
     fun configure(value: Preferences) {
-        current.value = current.value.copy(preferences = value)
+        val previous = current.value.preferences.retainConversations
+        current.value = current.value.copy(preferences = value, retainArchive = value.retainConversations)
+        if (value.retainConversations && !previous) {
+            if (current.value.turns.isEmpty()) restoreArchive(current.value.topic.id) else persistArchive()
+        }
         scope.launch {
             runCatching { access?.settings?.save(value) }
                 .onFailure { voiceError("Couldn’t save settings on this phone.") }
         }
+    }
+
+    fun retainConversations(allow: Boolean) {
+        configure(current.value.preferences.copy(retainConversations = allow))
+    }
+
+    fun privateNext(allow: Boolean) {
+        current.value = current.value.copy(privateNext = allow)
+    }
+
+    fun markPrivate(turn: Turn) {
+        val state = current.value
+        if (state.pending || voice.state.value.active || !state.retainArchive || state.turns.none { it === turn }) return
+        current.value = state.copy(
+            turns = state.turns.filterNot { it === turn },
+            archiveTurns = state.archiveTurns.filterNot { it === turn },
+            archiveExport = null,
+        )
+        persistArchive(removal = true)
+    }
+
+    fun exportArchive() {
+        val state = current.value
+        val thread = ArchiveThread.fromTurns(state.topic.id, state.turns.filterNot { it.privateTurn })
+        current.value = state.copy(archiveExport = thread.exportText())
+    }
+
+    fun deleteArchive() {
+        stop()
+        restoreVersion++
+        val topicId = current.value.topic.id
+        current.value = current.value.copy(
+            turns = emptyList(), archiveTurns = emptyList(), contextStart = 0,
+            archiveExport = null, stepGrant = null, draft = current.value.draft,
+        )
+        archiveOperation { delete(topicId) }
+    }
+
+    fun previewStep(
+        planId: String,
+        revision: Int,
+        stepId: String,
+        stepText: String,
+        completed: Int,
+        total: Int,
+    ) {
+        val state = current.value
+        val route = ContextAssembler.route(state)
+        if (route == RequestRoute.Off || stepText.isBlank() || total <= 0) return
+        current.value = state.copy(
+            stepGrant = StepGrant(state.topic.id, planId, revision, stepId, stepText.trim(), completed, total, route),
+        )
+    }
+
+    fun cancelStepPreview() {
+        current.value = current.value.copy(stepGrant = null)
+    }
+
+    fun confirmStepGrant(): Boolean {
+        val state = current.value
+        val grant = state.stepGrant ?: return false
+        if (grant.topicId != state.topic.id || grant.route != ContextAssembler.route(state)) {
+            current.value = state.copy(stepGrant = null, error = "That step request is no longer valid.")
+            return false
+        }
+        current.value = state.copy(stepGrant = grant.copy(confirmed = true), error = null)
+        return true
+    }
+
+    private fun clearGrant() {
+        if (current.value.stepGrant != null) current.value = current.value.copy(stepGrant = null)
+    }
+
+    private fun clearArchiveGrant(topicId: String) {
+        archiveOperation {
+            val thread = read(topicId) ?: return@archiveOperation
+            write(thread.copy(grants = emptyList(), jobs = emptyList(), summary = "", index = emptyList()))
+        }
+    }
+
+    private fun consumeGrant() {
+        val grant = current.value.stepGrant ?: return
+        if (grant.confirmed) current.value = current.value.copy(stepGrant = null)
     }
 
     fun voiceError(message: String) {
@@ -319,8 +467,11 @@ class Conversation(
             private set
 
         suspend fun collect(provider: Generator, output: suspend (String) -> Unit) {
-            val text = origin.input(question)
-            val history = origin.history()
+            ContextAssembler.requireDispatch(origin, provider)
+            val snapshot = ContextAssembler.assemble(origin, question)
+            snapshot.overflow?.let { throw ReplyFailure(it) }
+            val text = snapshot.question
+            val history = snapshot.history
             if (!origin.direct || !origin.toolsEnabled || provider !is ToolGenerator) {
                 provider.chunks(origin.name, history, text).collect { output(it) }
                 return
@@ -369,17 +520,19 @@ class Conversation(
                 }
             }
             val run = ResponseRun(initial, prompt)
+            consumeGrant()
             run.collect(provider) { text ->
                 currentCoroutineContext().ensureActive()
                 if (text.isEmpty()) return@collect
                 answer.append(text)
                 if (answer.isNotBlank()) {
-                    publish(Turn(prompt, answer.toString(), entry?.playedUntil ?: 0, run.card))
+                    publish(Turn(prompt, answer.toString(), entry?.playedUntil ?: 0, run.card, initial.privateNext, initial.stepGrant?.confirmed == true))
                     split(false)
                 }
             }
             if (entry == null) throw ReplyFailure("No reply was returned.")
             split(true)
+            persistArchive()
         }
 
         private fun publish(updated: Turn) {
@@ -389,7 +542,7 @@ class Conversation(
                 check(state.turns.lastOrNull() === entry)
                 state.turns.dropLast(1)
             }
-            current.value = state.copy(turns = turns + updated, error = null)
+            current.value = state.copy(turns = turns + updated, error = null, privateNext = false)
             entry = updated
         }
 
@@ -398,6 +551,7 @@ class Conversation(
             val start = turn.reply.indexOf(part, turn.playedUntil)
             require(start >= 0 && turn.reply.substring(turn.playedUntil, start).isBlank())
             publish(turn.copy(playedUntil = start + part.length))
+            persistArchive()
         }
     }
 
@@ -456,7 +610,7 @@ class Conversation(
         parked.replaceAll { _, session -> session.copy(contextStart = session.turns.size) }
         current.value = current.value.copy(
             assisted = false, direct = false, toolsEnabled = false, local = pack, shareNote = false,
-            contextStart = current.value.turns.size, error = null,
+            contextStart = current.value.turns.size, error = null, stepGrant = null,
         )
     }
 
@@ -484,12 +638,13 @@ class Conversation(
         generator = null
         parked.replaceAll { _, session -> session.copy(contextStart = session.turns.size) }
         current.value = current.value.copy(assisted = false, direct = false, toolsEnabled = false, local = null, shareNote = false,
-            contextStart = current.value.turns.size, error = null)
+            contextStart = current.value.turns.size, error = null, stepGrant = null)
     }
 
     fun stop() {
         voice.end()
         cancelText()
+        clearGrant()
     }
 
     internal fun cancelText() {
@@ -504,11 +659,18 @@ class Conversation(
         val question = old.draft.trim()
         if (old.pending || question.isEmpty()) return
         voice.interrupt()
+        val grant = old.stepGrant
+        if (grant != null && grant.confirmed && !ContextAssembler.grantIsLive(old, grant)) {
+            current.value = old.copy(stepGrant = null, error = "That step request is no longer valid.")
+            return
+        }
         current.value = old.copy(pending = true, error = null)
+        val origin = old
+        consumeGrant()
         request = scope.launch {
             try {
                 val answer = StringBuilder()
-                val run = ResponseRun(old, question)
+                val run = ResponseRun(origin, question)
                 run.collect(provider) {
                     ensureActive()
                     answer.append(it)
@@ -518,12 +680,16 @@ class Conversation(
                 if (reply.isEmpty()) throw ReplyFailure("No reply was returned.")
                 ensureActive()
                 current.value = current.value.copy(
-                    turns = old.turns + Turn(question, reply, workspace = run.card),
+                    turns = old.turns + Turn(question, reply, workspace = run.card,
+                        privateTurn = old.privateNext, usedStep = grant?.confirmed == true),
+                    privateNext = false,
                     draft = "",
                     pending = false,
                     partialReply = "",
                     toolActivity = null,
+                    stepGrant = null,
                 )
+                persistArchive()
             } catch (failure: IOException) {
                 ensureActive()
                 val message = when (failure) {

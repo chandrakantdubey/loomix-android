@@ -58,6 +58,18 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(self.body["question"], turns[-1]["content"])
         self.provider.close.assert_called_once()
 
+    def test_provider_messages_match_phone_fields_without_credentials(self):
+        self.body["history"] = [{"question": "Earlier", "reply": "Heard"}]
+        self.assertEqual((200, {"reply": "Three minutes."}), self.post())
+        payload = json.loads(self.provider.request.call_args.args[2])
+        contents = [turn["content"] for turn in payload["messages"]]
+        self.assertEqual("Earlier", contents[1])
+        self.assertEqual("Heard", contents[2])
+        self.assertEqual(self.body["question"], contents[-1])
+        self.assertIn(self.body["name"], contents[0])
+        self.assertNotIn("test-key", json.dumps(payload))
+        self.assertNotIn(self.gateway.code, json.dumps(payload))
+
     def test_wrong_or_expired_code(self):
         self.assertEqual((401, {}), self.post(code="wrong"))
         self.gateway.expires = 0
