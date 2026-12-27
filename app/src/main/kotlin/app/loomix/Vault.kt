@@ -58,13 +58,15 @@ internal abstract class PrivateDatabase : RoomDatabase() {
     abstract fun archives(): ArchiveDao
 }
 
-internal class Vault(private val db: PrivateDatabase, private val alias: String) : Memory, ArchiveStore {
+internal class Vault(private val db: PrivateDatabase, private val alias: String, private val context: Context? = null) : Memory, ArchiveStore {
     constructor(context: Context) : this(
         Room.databaseBuilder(context, PrivateDatabase::class.java, "private.db")
             .addMigrations(MIGRATION_1_2)
             .build(),
-        "loomix.memory.v1",
+        "loomix.memory.v1", context.applicationContext,
     )
+
+    fun close() = db.close()
 
     private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -94,6 +96,7 @@ internal class Vault(private val db: PrivateDatabase, private val alias: String)
         cipher.init(Cipher.ENCRYPT_MODE, key(true))
         check(cipher.iv.size == 12)
         db.profiles().write(SavedProfile(1, cipher.iv + cipher.doFinal(bytes)))
+        if (context != null) CheckIn.reconcile(context, profile)
     }
 
     override suspend fun read(topicId: String): ArchiveThread? = withContext(Dispatchers.IO) {

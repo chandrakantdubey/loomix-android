@@ -10,7 +10,7 @@ internal enum class PanelType { Name, Cloud, Workspace, Plan, Compare, Voice, Li
 @Composable
 internal fun ConversationPanel(
     panel: PanelType, state: ConversationState, conversation: Conversation,
-    startVoice: () -> Unit, open: (PanelType) -> Unit, close: () -> Unit,
+    reminder: StepTarget?, startVoice: () -> Unit, open: (PanelType) -> Unit, close: () -> Unit,
 ) {
     when (panel) {
         PanelType.Workspace -> Panel("Workspace", close) {
@@ -29,15 +29,15 @@ internal fun ConversationPanel(
             Label("Create a plan stays on this phone. Make a plan drafts a request you can send.", color = Soft)
         }
         PanelType.SavedPlan -> {
-            val session = remember(state.confirmed.topic.id, state.confirmed.topic.plan?.id) {
-                SavedPlanSession.open(conversation, state)
+            val session = remember(state.confirmed.topic.id, state.confirmed.topic.plan?.id, reminder) {
+                SavedPlanSession.open(conversation, state)?.apply { reminder?.let { select(it.step) } }
             }
             if (session == null) {
                 Panel("Saved plan", close) {
                     Label("This topic has no saved plan.")
                     Action("Close", onClick = close)
                 }
-            } else SavedPlanPanel(state, session, close)
+            } else SavedPlanPanel(state, session, reminder, close)
         }
         PanelType.CreatePlan -> {
             val session = remember(state.topic.id) {

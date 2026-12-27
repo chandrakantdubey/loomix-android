@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun ConversationScreen(conversation: Conversation) {
+internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget?, consumed: () -> Unit) {
     val state by conversation.state.collectAsStateWithLifecycle()
     val voice by conversation.voice.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -44,6 +44,7 @@ fun ConversationScreen(conversation: Conversation) {
         if (allowed && cloud != null) conversation.voice.start(context, SarvamSpeech(cloud))
         else conversation.voiceError("Microphone unavailable. You can still type.")
     }
+    var reminder by remember { mutableStateOf<StepTarget?>(null) }
     var panel by remember { mutableStateOf<PanelType?>(null) }
     var expanded by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -59,7 +60,26 @@ fun ConversationScreen(conversation: Conversation) {
     fun open(value: PanelType?) {
         if (value != null && voice.active) conversation.voice.end()
         focus.clearFocus()
+        reminder = null
         panel = value
+    }
+    LaunchedEffect(incoming, state.saving, state.confirmed, state.topic.id, state.writeFailed) {
+        val target = incoming ?: return@LaunchedEffect
+        if (state.saving) return@LaunchedEffect
+        if (state.writeFailed || target.resolve(state.confirmed) == null || target.resolve(state.profile) == null) {
+            consumed()
+            return@LaunchedEffect
+        }
+        // Wait for the topic switch to be durable before opening its editor.
+        if (state.topic.id != target.topic) {
+            conversation.switchTopic(target.topic)
+            return@LaunchedEffect
+        }
+        if (state.confirmed.active == target.topic) {
+            open(PanelType.SavedPlan)
+            reminder = target
+        }
+        consumed()
     }
     BackHandler(enabled = panel != null || showThread) {
         if (panel != null) open(null) else expanded = false
@@ -73,14 +93,17 @@ fun ConversationScreen(conversation: Conversation) {
                 open(if (panel == PanelType.Cloud) null else PanelType.Cloud)
             }
             if (panel == null && (state.topic.title != "Home" || state.saving || state.shareNote || state.privateNext)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .clickable(role = Role.Button) { open(PanelType.Topics) }
-                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) { open(PanelType.Topics) }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Glyph(Icons.AutoMirrored.Rounded.List, Mint)
                     Label(state.topic.title, Modifier.weight(1f).padding(start = 10.dp), lines = 1)
-                    if (state.saving) Label("Saving…", color = Soft, size = 14)
-                    if (state.privateNext) Label("Next turn unsaved", color = Mint, size = 14)
-                    if (state.shareNote) Label("Note shared", color = Apricot, size = 14)
+                    if (state.saving) { Label("Saving…", color = Soft, size = 14) }
+                    if (state.privateNext) { Label("Next turn unsaved", color = Mint, size = 14) }
+                    if (state.shareNote) { Label("Note shared", color = Apricot, size = 14) }
                     Glyph(Icons.Rounded.KeyboardArrowDown, Soft)
                 }
             }
@@ -118,7 +141,7 @@ fun ConversationScreen(conversation: Conversation) {
                         label = "Conversation workspace",
                     ) { current ->
                         if (current != null) {
-                            ConversationPanel(current, state, conversation, startVoice = {
+                            ConversationPanel(current, state, conversation, reminder, startVoice = {
                                 open(null)
                                 expanded = false
                                 mic.launch(android.Manifest.permission.RECORD_AUDIO)

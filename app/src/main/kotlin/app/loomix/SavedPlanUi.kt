@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,7 +73,7 @@ internal class SavedPlanSession(
         private set
     var dirty: Boolean = false
         private set
-    var selectedId: String? = steps.firstOrNull()?.id
+    var selectedId: String? = (steps.firstOrNull { !it.done } ?: steps.firstOrNull())?.id
         private set
     var asking: Boolean = false
         private set
@@ -328,6 +329,7 @@ internal class SavedPlanSession(
 internal fun SavedPlanPanel(
     state: ConversationState,
     session: SavedPlanSession,
+    reminder: StepTarget?,
     close: () -> Unit,
 ) {
     var title by remember(session) { mutableStateOf(session.title) }
@@ -358,6 +360,7 @@ internal fun SavedPlanPanel(
     val done = steps.count { it.done }
     Panel(title.ifBlank { "Saved plan" }, close) {
         Label("$done of ${steps.size} done", color = Mint, size = size)
+        reminder?.resolve(state.confirmed)?.let { Label("Reminder · ${it.text}", color = Mint, bold = true, size = size) }
         session.nextStep?.let { Label("Next: ${it.text}", size = size) }
             ?: Label("Every step is done.", color = Mint, size = size)
         Field(title, {
@@ -407,6 +410,17 @@ internal fun SavedPlanPanel(
                 refresh()
             }
             if (!asking) {
+                val step = steps.firstOrNull { it.id == selectedId && !it.done }
+                if (step != null && editable && !dirty && !state.saving) {
+                    val target = StepTarget(session.topicId, session.planId, step.id)
+                    key(target) {
+                        var show by remember { mutableStateOf(false) }
+                        Action(if (show) "Hide reminder" else "Remind me about this step", Modifier.fillMaxWidth()) {
+                            show = !show
+                        }
+                        if (show) CheckInPanel(target, step.text)
+                    }
+                }
                 Action("Ask about this step", Modifier.fillMaxWidth(), enabled = editable && !dirty) {
                     session.beginAsk()
                     refresh()
