@@ -1,5 +1,9 @@
 package app.loomix
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -81,5 +85,66 @@ class PlaybackTest {
         assertEquals(VoiceState(VoicePhase.Listening), chat.voice.state.value)
         assertEquals(2, chat.state.value.turns.size)
         assertTrue(chat.state.value.history().isEmpty())
+        val timing = chat.voice.lastTiming
+        assertNotNull(timing)
+        assertNotNull(timing!!.stopRequestedNs)
+        assertNotNull(timing.queueInvalidatedNs)
+        assertNotNull(timing.playbackHeadStoppedNs)
+        assertNotNull(timing.listeningResumedNs)
+        // Track head frames are an internal marker, not an audible measurement.
+        assertTrue(timing.summary().contains("playback_head_frames="))
+        assertFalse(timing.summary().contains("A short answer."))
+    }
+
+    @Test fun backgroundingEndsSilentPlayback() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            check(scenario.state == Lifecycle.State.RESUMED) {
+                "Start with the phone awake and unlocked to exercise the pause transition."
+            }
+            lateinit var chat: Conversation
+            scenario.onActivity { activity ->
+                chat = ViewModelProvider(activity)[CompanionModel::class.java].conversation
+            }
+            runBlocking {
+                withContext(Dispatchers.Main.immediate) {
+                    withTimeout(8000) {
+                        chat.state.first { it.ready }
+                        chat.disable()
+                        chat.useDirect(object : ToolGenerator {
+                            override suspend fun reply(name: String, history: List<Turn>, question: String) =
+                                "A short answer."
+                            override fun withTools(
+                                name: String, history: List<Turn>, question: String, original: String,
+                            ) = error("Unexpected tool selection")
+                        }, false)
+                        chat.voice.process(shortArrayOf(0), Silence(1700))
+                        val playing = chat.voice.state.first { it.phase == VoicePhase.Speaking || !it.active }
+                        assertEquals(chat.state.value.error, VoicePhase.Speaking, playing.phase)
+                    }
+                }
+                scenario.moveToState(Lifecycle.State.CREATED)
+                withContext(Dispatchers.Main.immediate) {
+                    withTimeout(4000) { chat.voice.state.first { !it.active } }
+                    assertEquals(VoiceState(), chat.voice.state.value)
+                    chat.voice.end()
+                }
+            }
+        }
+    }
+
+    @Test fun deniedMicrophoneDoesNotStartCapture() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch(MainActivity::class.java).use {
+            onMain { chat ->
+                assertEquals(
+                    PackageManager.PERMISSION_DENIED,
+                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO),
+                )
+                chat.voice.start(context, Silence(60))
+                val stopped = chat.voice.state.first { !it.active || it.phase == VoicePhase.Listening }
+                assertFalse(stopped.active)
+                assertNotNull(chat.state.value.error)
+            }
+        }
     }
 }

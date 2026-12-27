@@ -7,8 +7,10 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,7 +36,95 @@ data class VoiceState(
     }
 }
 
-class VoiceSession(private val scope: CoroutineScope, private val chat: Conversation) {
+// Content-free session markers. Playback-head values are track positions, not audible stop times.
+internal data class VoiceTiming(
+    val session: Long,
+    val generation: Long,
+    val speechDetectedNs: Long? = null,
+    val stopRequestedNs: Long? = null,
+    val queueInvalidatedNs: Long? = null,
+    val playbackHeadStoppedNs: Long? = null,
+    val playbackHeadFrames: Int? = null,
+    val listeningResumedNs: Long? = null,
+    val transcribeNs: Long? = null,
+    val synthesizeNs: Long? = null,
+) {
+    fun summary(): String {
+        fun stamp(value: Long?) = value?.toString() ?: "na"
+        fun frames(value: Int?) = value?.toString() ?: "na"
+        fun ms(value: Long?) = if (value == null) "na" else String.format(Locale.US, "%.2fms", value / 1_000_000.0)
+        return buildString {
+            append("session=").append(session)
+            append(" generation=").append(generation)
+            append(" speech_detected_ns=").append(stamp(speechDetectedNs))
+            append(" stop_requested_ns=").append(stamp(stopRequestedNs))
+            append(" queue_invalidated_ns=").append(stamp(queueInvalidatedNs))
+            append(" playback_head_stopped_ns=").append(stamp(playbackHeadStoppedNs))
+            append(" playback_head_frames=").append(frames(playbackHeadFrames))
+            append(" listening_resumed_ns=").append(stamp(listeningResumedNs))
+            append(" transcribe=").append(ms(transcribeNs))
+            append(" synthesize=").append(ms(synthesizeNs))
+        }
+    }
+}
+
+private fun logVoiceTiming(timing: VoiceTiming) {
+    Log.d("VoiceSession", timing.summary())
+}
+
+// Serializes track ownership so a stop cannot land between assignment and play().
+internal class PlaybackOwnership {
+    private val lock = Any()
+    private var owner: Any? = null
+
+    fun attach(current: () -> Boolean, track: Any, start: () -> Unit, abort: () -> Unit): Boolean {
+        synchronized(lock) {
+            if (!current()) {
+                abort()
+                return false
+            }
+            owner = track
+            try {
+                start()
+            } catch (failure: Exception) {
+                owner = null
+                abort()
+                throw failure
+            }
+            if (!current() || owner !== track) {
+                abort()
+                if (owner === track) owner = null
+                return false
+            }
+            return true
+        }
+    }
+
+    fun owns(track: Any) = synchronized(lock) { owner === track }
+
+    fun stop(halt: (Any) -> Unit): Any? {
+        synchronized(lock) {
+            val track = owner
+            if (track != null) halt(track)
+            owner = null
+            return track
+        }
+    }
+
+    fun detach(track: Any) {
+        synchronized(lock) {
+            if (owner === track) owner = null
+        }
+    }
+}
+
+class VoiceSession internal constructor(
+    private val scope: CoroutineScope,
+    private val chat: Conversation,
+    private val clock: () -> Long = System::nanoTime,
+    private val debug: () -> Boolean = { chat.access?.debug == true },
+    private val record: (VoiceTiming) -> Unit = ::logVoiceTiming,
+) {
     private val status = MutableStateFlow(VoiceState())
     val state = status.asStateFlow()
     private var audio: Job? = null
@@ -44,7 +134,12 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
     private var session = 0L
     private var generation = 0L
     private var muted = false
-    private val detector = TurnDetector()
+    private var ending = false
+    private val playback = PlaybackOwnership()
+    private val detector = TurnDetector(clock)
+    private var marks = VoiceTiming(0, 0)
+    internal var lastTiming: VoiceTiming? = null
+        private set
     private val attributes by lazy {
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
@@ -52,27 +147,55 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
 
     private fun phase(value: VoicePhase) { status.value = VoiceState(value) }
 
+    private fun publish() {
+        val snapshot = marks.copy(session = session, generation = generation)
+        lastTiming = snapshot
+        if (debug()) record(snapshot)
+    }
+
+    private fun mark(update: VoiceTiming.() -> VoiceTiming) {
+        marks = marks.update()
+        publish()
+    }
+
     fun interrupt() {
         if (state.value.playbackOnly) end() else cancelTurn()
     }
 
     private fun cancelTurn() {
+        marks = marks.copy(
+            stopRequestedNs = clock(),
+            queueInvalidatedNs = null,
+            playbackHeadStoppedNs = null,
+            playbackHeadFrames = null,
+            listeningResumedNs = null,
+        )
         generation++
+        marks = marks.copy(generation = generation, queueInvalidatedNs = clock())
         chat.clearToolActivity()
         // A cancellation on Main.immediate can release the track inline.
         // Silence and flush it while we still own it.
-        speaker?.run {
-            runCatching { setVolume(0f) }
+        var frames: Int? = null
+        playback.stop { owned ->
+            val track = owned as AudioTrack
+            // Head position is the last queued frame, not an audible stop measurement.
+            frames = runCatching { track.playbackHeadPosition }.getOrNull()
+            runCatching { track.setVolume(0f) }
             runCatching {
-                pause()
-                flush()
+                track.pause()
+                track.flush()
             }
         }
         speaker = null
+        marks = marks.copy(playbackHeadStoppedNs = clock(), playbackHeadFrames = frames)
         ducked = false
         turn?.cancel()
         turn = null
-        if (state.value.active && !state.value.playbackOnly && !muted) phase(VoicePhase.Listening)
+        if (state.value.active && !state.value.playbackOnly && !muted && !ending) {
+            phase(VoicePhase.Listening)
+            marks = marks.copy(listeningResumedNs = clock())
+        }
+        publish()
     }
 
     fun mute() {
@@ -81,9 +204,11 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
         interrupt()
         detector.reset()
         phase(if (muted) VoicePhase.Muted else VoicePhase.Listening)
+        if (!muted) mark { copy(listeningResumedNs = clock()) }
     }
 
     fun end(error: String? = null) {
+        ending = true
         session++
         cancelTurn()
         audio?.cancel()
@@ -91,7 +216,16 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
         detector.reset()
         muted = false
         phase(VoicePhase.Off)
+        ending = false
         if (error != null) chat.voiceError(error)
+    }
+
+    internal fun noteRouteChange() {
+        if (state.value.active) end("Audio route changed. Tap Talk to resume.")
+    }
+
+    internal fun noteFocusLost() {
+        if (state.value.active) end("Audio focus changed. Tap Talk to resume.")
     }
 
     fun start(context: Context, speech: Speech) {
@@ -115,20 +249,21 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
         fun stopCurrent(reason: String) {
             if (session == activeSession) end(reason)
         }
+        marks = VoiceTiming(activeSession, generation)
         status.value = VoiceState(VoicePhase.Starting, playbackOnly = playbackOnly)
         audio = scope.launch {
             val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(attributes)
-                .setOnAudioFocusChangeListener { if (it < 0) stopCurrent("Audio focus changed. Tap Talk to resume.") }
+                .setOnAudioFocusChangeListener { if (session == activeSession && it < 0) noteFocusLost() }
                 .build()
             val routes = object : AudioDeviceCallback() {
                 private var initial = true
                 override fun onAudioDevicesAdded(devices: Array<out AudioDeviceInfo>) {
-                    if (!initial) stopCurrent("Audio route changed. Tap Talk to resume.")
+                    if (session == activeSession && !initial) noteRouteChange()
                     initial = false
                 }
                 override fun onAudioDevicesRemoved(devices: Array<out AudioDeviceInfo>) {
-                    stopCurrent("Audio route changed. Tap Talk to resume.")
+                    if (session == activeSession) noteRouteChange()
                 }
             }
             try {
@@ -187,6 +322,7 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                 check(n == FRAME)
                 if (muted) continue
                 val clip = detector.accept(frame, speaker != null) {
+                    mark { copy(speechDetectedNs = detector.lastDetectionNs ?: clock()) }
                     interrupt()
                     chat.cancelText()
                     phase(VoicePhase.Hearing)
@@ -211,10 +347,12 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
         output: suspend (ByteArray, String) -> Unit = ::play,
     ) {
         val id = ++generation
+        marks = VoiceTiming(session, id, speechDetectedNs = marks.speechDetectedNs)
         turn = scope.launch {
             try {
                 phase(VoicePhase.Finalizing)
-                val text = speech.transcribe(clip)
+                val (text, elapsed) = measureSpeech(clock) { speech.transcribe(clip) }
+                if (id == generation) mark { copy(transcribeNs = elapsed) }
                 ensureActive()
                 if (text.isBlank() || id != generation) return@launch
                 status.value = VoiceState(VoicePhase.Thinking, caption = text)
@@ -245,6 +383,7 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                 if (id == generation) {
                     chat.clearToolActivity()
                     phase(VoicePhase.Listening)
+                    mark { copy(listeningResumedNs = clock()) }
                 }
             }
         }
@@ -261,8 +400,12 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
             spoken.any { it in '\u0900'..'\u097F' } -> "hi-IN"
             else -> "en-IN"
         }
-        val bytes = speech.synthesize(spoken, lang, state.preferences.speed / 100.0)
+        val id = generation
+        val (bytes, elapsed) = measureSpeech(clock) {
+            speech.synthesize(spoken, lang, state.preferences.speed / 100.0)
+        }
         try {
+            if (id == generation) mark { copy(synthesizeNs = elapsed) }
             currentCoroutineContext().ensureActive()
             output(bytes, part)
             currentCoroutineContext().ensureActive()
@@ -273,22 +416,38 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
 
     private suspend fun play(bytes: ByteArray, part: String) {
         if (bytes.isEmpty() || bytes.size % 2 != 0) throw ReplyFailure("Invalid speech audio.")
+        val playGeneration = generation
+        val playSession = session
+        fun current() = playGeneration == generation && playSession == session && scope.isActive
+        currentCoroutineContext().ensureActive()
         val pcm = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val minimum = AudioTrack.getMinBufferSize(16000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val track = AudioTrack.Builder().setAudioAttributes(attributes)
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setSampleRate(16000).build())
             .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(maxOf(minimum, 4096)).build()
-        speaker = track
+        val started = playback.attach(
+            current = { current() },
+            track = track,
+            start = {
+                track.play()
+                speaker = track
+            },
+            abort = {
+                runCatching { track.pause() }
+                runCatching { track.flush() }
+                runCatching { track.release() }
+            },
+        )
+        if (!started) return
         try {
             // Some routes wait for a full buffer, even when the whole clip is shorter.
             // Pad only the queue. Completion and facial movement stop at the original end.
             val padding = ByteArray((track.bufferSizeInFrames * 2 - bytes.size).coerceAtLeast(0))
             var written = 0
             var padded = 0
-            track.play()
             withTimeoutOrNull(5000L + pcm.limit() / 16) {
-                while (isActive) {
+                while (isActive && playback.owns(track) && current()) {
                     if (written < bytes.size) {
                         val result = track.write(bytes, written, minOf(2048, bytes.size - written),
                             AudioTrack.WRITE_NON_BLOCKING)
@@ -310,11 +469,12 @@ class VoiceSession(private val scope: CoroutineScope, private val chat: Conversa
                 }
             } ?: throw ReplyFailure("Playback stalled. Tap Talk to resume.")
         } finally {
+            playback.detach(track)
             if (speaker === track) {
                 speaker = null
                 ducked = false
             }
-            track.release()
+            runCatching { track.release() }
         }
     }
 }

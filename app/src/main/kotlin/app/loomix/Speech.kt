@@ -13,6 +13,13 @@ interface Speech {
     suspend fun synthesize(text: String, language: String, speed: Double): ByteArray
 }
 
+// Duration only. Callers must not log transcript, synthesis text, or audio bytes.
+internal suspend fun <T> measureSpeech(clock: () -> Long, block: suspend () -> T): Pair<T, Long> {
+    val started = clock()
+    val value = block()
+    return value to (clock() - started).coerceAtLeast(0L)
+}
+
 internal fun Profile.spokenText(text: String): String {
     if (name.isBlank() || pronunciation.isBlank()) return text
     val standalone = Regex("(?<![\\p{L}\\p{M}\\p{N}])" + Regex.escape(name) +

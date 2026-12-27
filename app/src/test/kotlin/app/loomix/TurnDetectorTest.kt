@@ -45,6 +45,16 @@ class TurnDetectorTest {
         repeat(40) { assertNull(detector.accept(quiet, false) { fail() }) }
     }
 
+    @Test fun speechDetectionRecordsAContentFreeTimestamp() {
+        var now = 50L
+        val timed = TurnDetector { now }
+        assertNull(timed.lastDetectionNs)
+        repeat(2) { timed.accept(loud, false) { fail() } }
+        now = 80L
+        timed.accept(loud, false) {}
+        assertEquals(80L, timed.lastDetectionNs)
+    }
+
     @Test fun waveContains16kMonoSamples() {
         val data = ByteBuffer.wrap(wave(shortArrayOf(12, -65))).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals(16000, data.getInt(24))

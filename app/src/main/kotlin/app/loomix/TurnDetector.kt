@@ -8,7 +8,7 @@ internal fun level(frame: ShortArray): Float =
     sqrt(frame.sumOf { it.toDouble() * it } / frame.size).toFloat()
 
 // Retain 240 ms before speech, and at most 25 seconds for the REST endpoint.
-internal class TurnDetector {
+internal class TurnDetector(private val clock: () -> Long = System::nanoTime) {
     private val lead = ShortArray(FRAME * 12)
     private val samples = ShortArray(16000 * 25)
     private var cursor = 0
@@ -16,6 +16,8 @@ internal class TurnDetector {
     private var loud = 0
     private var quiet = 0
     private var floor = 100f
+    internal var lastDetectionNs: Long? = null
+        private set
 
     // Attenuate only while confirming a possible interruption.
     val duckPlayback get() = count == 0 && loud in 2..4
@@ -41,6 +43,7 @@ internal class TurnDetector {
                 return null
             }
             if (++loud < if (playing) 5 else 3) return null
+            lastDetectionNs = clock()
             started()
             lead.copyInto(samples, 0, cursor)
             lead.copyInto(samples, lead.size - cursor, 0, cursor)
