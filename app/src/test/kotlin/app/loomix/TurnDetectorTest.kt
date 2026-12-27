@@ -53,6 +53,8 @@ class TurnDetectorTest {
         now = 80L
         timed.accept(loud, false) {}
         assertEquals(80L, timed.lastDetectionNs)
+        timed.reset()
+        assertNull(timed.lastDetectionNs)
     }
 
     @Test fun waveContains16kMonoSamples() {

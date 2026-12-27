@@ -40,7 +40,11 @@ data class VoiceState(
 internal data class VoiceTiming(
     val session: Long,
     val generation: Long,
+    val turn: Long = 0,
+    val interruptedGeneration: Long? = null,
     val speechDetectedNs: Long? = null,
+    val utteranceFinalizedNs: Long? = null,
+    val firstPlaybackProgressNs: Long? = null,
     val stopRequestedNs: Long? = null,
     val queueInvalidatedNs: Long? = null,
     val playbackHeadStoppedNs: Long? = null,
@@ -52,11 +56,16 @@ internal data class VoiceTiming(
     fun summary(): String {
         fun stamp(value: Long?) = value?.toString() ?: "na"
         fun frames(value: Int?) = value?.toString() ?: "na"
+        fun id(value: Long?) = value?.toString() ?: "na"
         fun ms(value: Long?) = if (value == null) "na" else String.format(Locale.US, "%.2fms", value / 1_000_000.0)
         return buildString {
             append("session=").append(session)
+            append(" turn=").append(turn)
             append(" generation=").append(generation)
+            append(" interrupted_generation=").append(id(interruptedGeneration))
             append(" speech_detected_ns=").append(stamp(speechDetectedNs))
+            append(" utterance_finalized_ns=").append(stamp(utteranceFinalizedNs))
+            append(" first_playback_progress_ns=").append(stamp(firstPlaybackProgressNs))
             append(" stop_requested_ns=").append(stamp(stopRequestedNs))
             append(" queue_invalidated_ns=").append(stamp(queueInvalidatedNs))
             append(" playback_head_stopped_ns=").append(stamp(playbackHeadStoppedNs))
@@ -128,11 +137,12 @@ class VoiceSession internal constructor(
     private val status = MutableStateFlow(VoiceState())
     val state = status.asStateFlow()
     private var audio: Job? = null
-    private var turn: Job? = null
+    private var turnJob: Job? = null
     private var speaker: AudioTrack? = null
     private var ducked = false
     private var session = 0L
     private var generation = 0L
+    private var turnId = 0L
     private var muted = false
     private var ending = false
     private val playback = PlaybackOwnership()
@@ -140,6 +150,8 @@ class VoiceSession internal constructor(
     private var marks = VoiceTiming(0, 0)
     internal var lastTiming: VoiceTiming? = null
         private set
+    private val timingHistory = ArrayDeque<VoiceTiming>()
+    internal val recentTimings: List<VoiceTiming> get() = timingHistory.toList()
     private val attributes by lazy {
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
@@ -148,8 +160,17 @@ class VoiceSession internal constructor(
     private fun phase(value: VoicePhase) { status.value = VoiceState(value) }
 
     private fun publish() {
-        val snapshot = marks.copy(session = session, generation = generation)
+        val snapshot = marks.copy(session = session, generation = generation, turn = marks.turn)
         lastTiming = snapshot
+        val previous = timingHistory.lastOrNull()
+        if (previous == null || previous.session != snapshot.session || previous.turn != snapshot.turn ||
+            previous.generation != snapshot.generation || previous.interruptedGeneration != snapshot.interruptedGeneration
+        ) {
+            timingHistory.addLast(snapshot)
+            while (timingHistory.size > 24) timingHistory.removeFirst()
+        } else {
+            timingHistory[timingHistory.lastIndex] = snapshot
+        }
         if (debug()) record(snapshot)
     }
 
@@ -158,17 +179,25 @@ class VoiceSession internal constructor(
         publish()
     }
 
+    private fun markIfCurrent(id: Long, update: VoiceTiming.() -> VoiceTiming) {
+        if (id != generation) return
+        mark(update)
+    }
+
     fun interrupt() {
         if (state.value.playbackOnly) end() else cancelTurn()
     }
 
     private fun cancelTurn() {
+        val interrupted = generation
         marks = marks.copy(
+            interruptedGeneration = interrupted,
             stopRequestedNs = clock(),
             queueInvalidatedNs = null,
             playbackHeadStoppedNs = null,
             playbackHeadFrames = null,
             listeningResumedNs = null,
+            firstPlaybackProgressNs = marks.firstPlaybackProgressNs,
         )
         generation++
         marks = marks.copy(generation = generation, queueInvalidatedNs = clock())
@@ -189,8 +218,8 @@ class VoiceSession internal constructor(
         speaker = null
         marks = marks.copy(playbackHeadStoppedNs = clock(), playbackHeadFrames = frames)
         ducked = false
-        turn?.cancel()
-        turn = null
+        turnJob?.cancel()
+        turnJob = null
         if (state.value.active && !state.value.playbackOnly && !muted && !ending) {
             phase(VoicePhase.Listening)
             marks = marks.copy(listeningResumedNs = clock())
@@ -209,12 +238,13 @@ class VoiceSession internal constructor(
 
     fun end(error: String? = null) {
         ending = true
-        session++
         cancelTurn()
+        session++
         audio?.cancel()
         audio = null
         detector.reset()
         muted = false
+        turnId = 0L
         phase(VoicePhase.Off)
         ending = false
         if (error != null) chat.voiceError(error)
@@ -250,6 +280,8 @@ class VoiceSession internal constructor(
             if (session == activeSession) end(reason)
         }
         marks = VoiceTiming(activeSession, generation)
+        turnId = 0L
+        timingHistory.clear()
         status.value = VoiceState(VoicePhase.Starting, playbackOnly = playbackOnly)
         audio = scope.launch {
             val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -347,12 +379,20 @@ class VoiceSession internal constructor(
         output: suspend (ByteArray, String) -> Unit = ::play,
     ) {
         val id = ++generation
-        marks = VoiceTiming(session, id, speechDetectedNs = marks.speechDetectedNs)
-        turn = scope.launch {
+        turnId++
+        marks = VoiceTiming(
+            session,
+            id,
+            turn = turnId,
+            speechDetectedNs = marks.speechDetectedNs,
+            utteranceFinalizedNs = clock(),
+        )
+        publish()
+        phase(VoicePhase.Finalizing)
+        turnJob = scope.launch {
             try {
-                phase(VoicePhase.Finalizing)
                 val (text, elapsed) = measureSpeech(clock) { speech.transcribe(clip) }
-                if (id == generation) mark { copy(transcribeNs = elapsed) }
+                markIfCurrent(id) { copy(transcribeNs = elapsed) }
                 ensureActive()
                 if (text.isBlank() || id != generation) return@launch
                 status.value = VoiceState(VoicePhase.Thinking, caption = text)
@@ -383,7 +423,7 @@ class VoiceSession internal constructor(
                 if (id == generation) {
                     chat.clearToolActivity()
                     phase(VoicePhase.Listening)
-                    mark { copy(listeningResumedNs = clock()) }
+                    markIfCurrent(id) { copy(listeningResumedNs = clock()) }
                 }
             }
         }
@@ -405,8 +445,12 @@ class VoiceSession internal constructor(
             speech.synthesize(spoken, lang, state.preferences.speed / 100.0)
         }
         try {
-            if (id == generation) mark { copy(synthesizeNs = elapsed) }
+            markIfCurrent(id) { copy(synthesizeNs = elapsed) }
             currentCoroutineContext().ensureActive()
+            if (id != generation) return
+            markIfCurrent(id) {
+                if (firstPlaybackProgressNs == null) copy(firstPlaybackProgressNs = clock()) else this
+            }
             output(bytes, part)
             currentCoroutineContext().ensureActive()
         } finally {
@@ -461,6 +505,9 @@ class VoiceSession internal constructor(
                     val position = track.playbackHeadPosition
                     if (position >= pcm.limit()) break
                     if (position > 0) {
+                        markIfCurrent(playGeneration) {
+                            if (firstPlaybackProgressNs == null) copy(firstPlaybackProgressNs = clock()) else this
+                        }
                         val shape = articulation(pcm, position)
                         status.value = VoiceState(VoicePhase.Speaking, shape.amplitude, part, shape.spread,
                             playbackOnly = status.value.playbackOnly)

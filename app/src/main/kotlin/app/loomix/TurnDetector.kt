@@ -27,6 +27,7 @@ internal class TurnDetector(private val clock: () -> Long = System::nanoTime) {
         loud = 0
         quiet = 0
         cursor = 0
+        lastDetectionNs = null
         lead.fill(0)
         samples.fill(0)
     }

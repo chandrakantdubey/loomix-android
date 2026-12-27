@@ -91,8 +91,12 @@ class PlaybackTest {
         assertNotNull(timing.queueInvalidatedNs)
         assertNotNull(timing.playbackHeadStoppedNs)
         assertNotNull(timing.listeningResumedNs)
+        assertNotNull(timing.utteranceFinalizedNs)
+        assertNotNull(timing.interruptedGeneration)
+        assertEquals(2L, timing.turn)
         // Track head frames are an internal marker, not an audible measurement.
         assertTrue(timing.summary().contains("playback_head_frames="))
+        assertTrue(timing.summary().contains("utterance_finalized_ns="))
         assertFalse(timing.summary().contains("A short answer."))
     }
 
