@@ -89,6 +89,8 @@ class LocalStreamTest {
                 chat.send()
                 release.countDown()
                 assertTrue(done.await())
+                // The cancelled worker and the replacement coroutine finish independently.
+                chat.state.first { !it.pending }
                 assertEquals("replacement", chat.state.value.turns.single().reply)
                 assertTrue(chat.state.value.partialReply.isEmpty())
             }
