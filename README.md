@@ -1,8 +1,8 @@
 # Loomix
 
-Loomix is a local-first AI companion for Android. Give it a name, talk through an idea, and choose what it should remember when you come back.
+Loomix is an AI companion for Android. Give it a name, talk through an idea, and choose what it should remember when you come back.
 
-A cinematic holographic human companion appears above the conversation. Hologram and Illustrated show the same portrait. It blinks, looks toward the workspace, tilts while thinking, and moves its mouth while it talks. Tap it to acknowledge. Your conversation and workspace sit below the companion, so you can keep it in view while you read or edit a plan.
+Your companion stays in view above the conversation. Drag across the portrait and it follows your finger. Tap for a nod. It leans in as you speak and moves its mouth with the audio of its reply.
 
 ## Turn an idea into a plan
 
@@ -11,6 +11,8 @@ A cinematic holographic human companion appears above the conversation. Hologram
 With workspace tools enabled, your companion can turn that request into an interactive checklist. Edit a step, mark it done, or ask how the plan should change if it rains. You decide which edits to share in the next message.
 
 You can also compare options, highlight a sentence for a follow-up, or ask for a calculation or translation. Move from planning a trip to rehearsing a talk with the same companion.
+
+On a saved or draft plan, **Ask about this step** previews the selected step and progress count. Only that excerpt can join the next message, and only after you confirm. Editing the plan, switching topics, stopping, or changing providers cancels the grant.
 
 ## Talk or type
 
@@ -22,9 +24,11 @@ Choose English or Hindi for spoken replies and set how your companion pronounces
 
 In **Memory**, give each topic its own note. For the photo walk, you might save “I have an hour before sunset and want to practise shooting reflections.” Switch topics to work on your talk. When you come back to photography, **Resume from your note** lets you review that detail before adding it to a new message.
 
-You can correct a note, set it to expire after seven days, or forget it. Loomix encrypts your companion’s name, topics, saved notes and confirmed plans on the device. Drafts, transcripts and unsaved checklist edits last only for the current session.
+You can correct a note, set it to expire after seven days, or forget it. Loomix encrypts your companion’s name, topics, saved notes and confirmed plans on the device. Drafts and unsaved checklist edits last only for the current session.
 
 Choose **Save plan on device** to preview and confirm one plan per topic. You can also create a blank plan from **Workspace**. When you return, **Resume** opens the saved plan for the active topic, including after the app restarts. You can edit, check off, or delete that plan.
+
+Conversation history lasts for the session by default. **Save conversations across topics** keeps the current conversation and future turns in an encrypted archive on this phone. Opening a saved conversation does not share it with a provider. Choose **Keep next turn out of history** before speaking or typing to exclude that exchange from the archive, exports and follow-up requests. Your selected provider still receives that request.
 
 For a reminder to return, schedule a **One-time check-in** in **Settings**. The notification keeps conversation details private.
 
@@ -33,6 +37,6 @@ For a reminder to return, schedule a **One-time check-in** in **Settings**. The 
 - **On device** — Import a Qwen2.5 model for offline text replies. It uses the active topic’s note and never switches to the cloud automatically.
 - **With Sarvam** — The personal debug build offers optional cloud conversation with Sarvam 105B, speech recognition with Saaras, spoken replies with Bulbul, and translation with Sarvam Translate. Voice and workspace tools require a direct connection and a personal API key.
 
-Cloud access is off by default. **Memory → Next request** shows which recent exchanges and saved note will accompany your message. Saved notes stay out of cloud requests unless you enable sharing or include them in the message yourself.
+Cloud access is off by default. **Memory → Next request** shows the same user fields the next send will use, including why a note, earlier turn, or saved plan was left out. Saved notes stay out of cloud requests unless you enable sharing or include them in the message yourself. Saved plans are never included unless you approve one step.
 
 [Android setup](docs/setup.md) · [Personal Sarvam key setup over USB](docs/setup.md#direct-connection) · [Privacy and security](SECURITY.md) · [Verification and limitations](docs/verification.md)
