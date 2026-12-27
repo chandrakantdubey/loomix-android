@@ -29,9 +29,11 @@ internal abstract class PrivateDatabase : RoomDatabase() {
     abstract fun profiles(): ProfileDao
 }
 
-internal class Vault(context: Context) : Memory {
-    private val db = Room.databaseBuilder(context, PrivateDatabase::class.java, "private.db").build()
-    private val alias = "loomix.memory.v1"
+internal class Vault(private val db: PrivateDatabase, private val alias: String) : Memory {
+    constructor(context: Context) : this(
+        Room.databaseBuilder(context, PrivateDatabase::class.java, "private.db").build(),
+        "loomix.memory.v1",
+    )
 
     private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -54,9 +56,12 @@ internal class Vault(context: Context) : Memory {
     }
 
     override suspend fun write(profile: Profile) = withContext(Dispatchers.IO) {
+        val bytes = profile.encode()
+        // Keep the single encrypted row well below the cursor window limit.
+        require(bytes.size <= 1024 * 1024) { "Profile exceeds the storage limit." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key(true))
         check(cipher.iv.size == 12)
-        db.profiles().write(SavedProfile(1, cipher.iv + cipher.doFinal(profile.encode())))
+        db.profiles().write(SavedProfile(1, cipher.iv + cipher.doFinal(bytes)))
     }
 }

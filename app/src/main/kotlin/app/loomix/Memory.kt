@@ -10,6 +10,7 @@ data class Topic(
     val note: String = "",
     val expires: Long = 0,
     val updated: Long = System.currentTimeMillis(),
+    val plan: SavedPlan? = null,
 ) {
     fun valid(now: Long) = expires == 0L || now < expires
 }
@@ -36,26 +37,66 @@ data class Profile(
         val list = JSONArray()
         topics.forEach { item ->
             list.put(JSONObject().put("title", item.title).put("id", item.id)
-                .put("note", item.note).put("expires", item.expires).put("updated", item.updated))
+                .put("note", item.note).put("expires", item.expires).put("updated", item.updated)
+                .apply { item.plan?.let { put("plan", it.toJson()) } })
         }
-        return JSONObject().put("version", 1).put("id", id).put("name", name)
-            .put("pronunciation", pronunciation).put("topics", list).put("active", active).toString().encodeToByteArray()
+        return JSONObject().put("version", 2).put("id", id).put("name", name)
+            .put("pronunciation", pronunciation).put("topics", list).put("active", active).toString()
+            .encodeToByteArray(throwOnInvalidSequence = true)
     }
 
     companion object {
         fun decode(data: ByteArray): Profile {
-            val json = JSONObject(data.decodeToString())
-            require(json.getInt("version") == 1)
+            val json = JSONObject(data.decodeToString(throwOnInvalidSequence = true))
+            val version = json.get("version")
+            require(version == 1 || version == 2)
             val list = json.getJSONArray("topics")
             val topics = List(list.length()) { index ->
                 val item = list.getJSONObject(index)
-                Topic(item.getString("title"), item.getString("id"), item.getString("note"),
-                    item.getLong("expires"), item.getLong("updated"))
+                Topic(
+                    title = item.string("title"), id = item.string("id"), note = item.string("note"),
+                    expires = item.integer("expires"), updated = item.integer("updated"),
+                    plan = if (version == 2 && item.has("plan")) item.getJSONObject("plan").toPlan() else null,
+                )
             }
-            return Profile(json.getString("id"), json.getString("name"), json.optString("pronunciation"), topics,
-                json.getString("active")).also { require(topics.any { t -> t.id == it.active }) }
+            require(topics.map { it.id }.distinct().size == topics.size)
+            val active = json.string("active")
+            require(topics.any { it.id == active })
+            val pronunciation = if (version == 1 && !json.has("pronunciation")) "" else json.string("pronunciation")
+            return Profile(json.string("id"), json.string("name"), pronunciation, topics, active)
         }
     }
+}
+
+// Android's JSON getters coerce values, including fractional revisions and null strings.
+private fun JSONObject.string(key: String) = get(key) as String
+
+private fun JSONObject.integer(key: String): Long = when (val number = get(key)) {
+    is Int -> number.toLong()
+    is Long -> number
+    else -> throw IllegalArgumentException("Expected an integer")
+}
+
+private fun SavedPlan.toJson(): JSONObject {
+    val items = JSONArray()
+    for (step in steps) {
+        items.put(JSONObject().put("id", step.id).put("text", step.text).put("done", step.done))
+    }
+    return JSONObject().put("id", id).put("title", title).put("steps", items)
+        .put("revision", revision).put("updated", updated)
+}
+
+private fun JSONObject.toPlan(): SavedPlan {
+    val items = getJSONArray("steps")
+    return SavedPlan(
+        id = string("id"), title = string("title"),
+        steps = List(items.length()) { index ->
+            val item = items.getJSONObject(index)
+            PlanStep(item.string("id"), item.string("text"), item.get("done") as Boolean)
+        },
+        revision = get("revision") as Int,
+        updated = integer("updated"),
+    )
 }
 
 interface Memory {
