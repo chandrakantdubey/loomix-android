@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <llama.h>
 #include <sys/stat.h>
+#include <sched.h>
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -232,7 +233,11 @@ Java_app_loomix_NativeCpu_generate(JNIEnv *env, jobject, jbyteArray path,
         params.n_batch = 128;
         params.n_ubatch = 128;
         params.n_threads = 4;
-        params.n_threads_batch = 2;
+        // Respect Android's process affinity, including restricted CPU sets.
+        cpu_set_t available{};
+        const bool wide = sched_getaffinity(0, sizeof(available), &available) == 0 &&
+                          CPU_COUNT(&available) >= 8;
+        params.n_threads_batch = wide ? 4 : 2;
 #ifndef NDEBUG
         const auto context_start = Clock::now();
 #endif
