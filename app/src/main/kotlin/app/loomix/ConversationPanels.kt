@@ -105,9 +105,19 @@ internal fun ConversationPanel(
             }
             var packs by remember { mutableStateOf(installed()) }
             if (packs.isEmpty()) Label("Import a Qwen pack for offline replies.", color = Soft)
+            val custom = device.hasPersona()
+            val quick = custom && state.preferences.quickLocal
+            if (packs.isNotEmpty() && custom) {
+                Choices("Personal" to !quick, "Quick" to quick) {
+                    conversation.configure(state.preferences.copy(quickLocal = it == 1))
+                }
+                Label(if (quick) "Choose a model below to use shorter instructions instead of your custom style. Your name, note and recent context stay available."
+                    else "Choose a model below to use your personal instructions.", color = Soft)
+            }
             packs.forEach { pack ->
                 Action(pack.label, Modifier.fillMaxWidth(), primary = state.local == pack) {
-                    conversation.local(pack)
+                    if (quick) conversation.useLocal(pack, LocalModel(pack, device, quick = true))
+                    else conversation.local(pack)
                     close()
                 }
             }

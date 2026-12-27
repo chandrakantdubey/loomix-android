@@ -9,6 +9,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 enum class ModelPack(val label: String, val bytes: Long, internal val checksum: String) {
@@ -124,8 +127,12 @@ private fun logLocalTiming(timing: LocalTiming) {
     Log.d("LocalModel", timing.summary())
 }
 
+internal fun interface TokenSink {
+    fun accept(piece: ByteArray)
+}
+
 internal fun interface NativeRunner {
-    fun generate(path: ByteArray, input: ByteArray, cancelled: AtomicBoolean, timings: LongArray?): ByteArray?
+    fun generate(path: ByteArray, input: ByteArray, cancelled: AtomicBoolean, timings: LongArray?, sink: TokenSink?): ByteArray?
 }
 
 internal object NativeCpu : NativeRunner {
@@ -135,6 +142,7 @@ internal object NativeCpu : NativeRunner {
         input: ByteArray,
         cancelled: AtomicBoolean,
         timings: LongArray?,
+        sink: TokenSink?,
     ): ByteArray?
 }
 
@@ -165,19 +173,32 @@ internal class LocalModel internal constructor(
     private val runner: NativeRunner = NativeCpu,
     private val record: (LocalTiming) -> Unit = ::logLocalTiming,
 ) : Generator {
-    constructor(pack: ModelPack, access: DeviceAccess) : this(
+    constructor(pack: ModelPack, access: DeviceAccess, quick: Boolean = false) : this(
         pack = pack,
         directory = { access.directory },
         canLoad = access::canLoad,
-        persona = access::persona,
+        persona = { if (quick) QUICK_STYLE else access.persona() },
         debug = { access.debug },
     )
 
     companion object {
+        internal const val QUICK_STYLE = "Be warm, brief and honest. Challenge weak assumptions respectfully. Reply in the user's language."
         private val worker = Executors.newSingleThreadExecutor()
     }
 
     override suspend fun reply(name: String, history: List<Turn>, question: String): String =
+        generate(name, history, question, null)
+
+    override fun chunks(name: String, history: List<Turn>, question: String): Flow<String> = channelFlow {
+        val stream = LocalTextStream { trySendBlocking(it) }
+        val answer = generate(name, history, question, stream)
+        // Flush any final bytes held back by the UTF-8 decoder.
+        if (answer.length > stream.emitted) send(answer.substring(stream.emitted))
+    }
+
+    private suspend fun generate(
+        name: String, history: List<Turn>, question: String, stream: LocalTextStream?,
+    ): String =
         suspendCancellableCoroutine { result ->
             val cancelled = AtomicBoolean()
             result.invokeOnCancellation { cancelled.set(true) }
@@ -222,7 +243,7 @@ internal class LocalModel internal constructor(
                     )
                     return@execute
                 }
-                var response: ByteArray? = null
+                var response: ByteArray?
                 var attempt = 1
                 var retried = false
                 var attemptStart = enqueuedAt
@@ -247,11 +268,13 @@ internal class LocalModel internal constructor(
                             localInput(systemPersona, name, turns, question).encodeToByteArray(),
                             cancelled,
                             buffer,
+                            stream,
                         )
                         val firstBuffer = if (debugTiming) NativeTiming.emptyArray() else null
                         val firstOutput = invoke(history, firstBuffer)
                         nativeTiming = firstBuffer?.let(NativeTiming::fromArray) ?: NativeTiming()
-                        if (firstOutput != null && firstOutput.isEmpty() && history.isNotEmpty() && result.isActive && !cancelled.get()) {
+                        if (firstOutput != null && firstOutput.isEmpty() && (stream?.emitted ?: 0) == 0 &&
+                            history.isNotEmpty() && result.isActive && !cancelled.get()) {
                             emitTiming(
                                 attempt = 1,
                                 retried = false,

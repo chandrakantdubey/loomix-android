@@ -43,7 +43,9 @@ class DeviceAccess(context: Context) {
         File(directory, "device.der").writeBytes(public.encoded)
     }
 
-    fun persona() = File(directory, "companion.txt").takeIf { it.isFile }?.readText().orEmpty()
+    private val instructions = File(directory, "companion.txt")
+    internal fun hasPersona() = instructions.length() > 0
+    fun persona() = instructions.takeIf { it.isFile }?.readText().orEmpty()
 
     fun available() = debug && token.length() == 256L
 

@@ -47,6 +47,15 @@ python3 tools/install_model.py large
 
 The USB installer verifies each file on both devices. You can pass `--file /path/to/model.gguf` to reuse the same download. Open **Cloud off**, choose a local model and send a message. Generation runs on the phone CPU with no network fallback. Switching providers excludes earlier turns from future requests. Local context fits 2,048 tokens, reserving 192 tokens for the reply. If the input is too long, Loomix tries once without previous turns. Small models can repeat themselves or give inaccurate answers. Voice requires the direct cloud connection.
 
+### Local reply speed
+
+Open the provider menu at the top of the screen. If a pack and personal instructions are installed, select a style, then tap the model to apply it. Selecting a model starts a fresh request history.
+
+- **Personal** keeps your full behavior instructions. This is the default.
+- **Quick** replaces those instructions with a short general style for local replies. This reduces the text processed before the first token. Custom behavior can change. Your chosen name, active note and eligible recent exchanges still follow the same context rules. Sarvam settings are unchanged.
+
+Without a personal instructions file, Loomix already omits that text. Both local models display text as it arrives. You can stop generation and edit your draft. Long prompts and larger models can still take time before the first words appear.
+
 ## Enable cloud replies
 
 Both options use `sarvam-105b-conversations` through the [Sarvam chat API](https://docs.sarvam.ai/api/token-factory/chat-completions). Live requests can incur [usage charges](https://www.sarvam.ai/api-pricing).
@@ -59,7 +68,7 @@ Launch the installed debug app once. On your computer create an environment file
 python3 tools/provision.py --env /path/to/.env --persona /path/to/companion.txt
 ```
 
-Tap **Cloud off → Connect directly**. The app can now reach Sarvam over HTTPS without USB. Direct replies arrive incrementally through [Sarvam chat completions](https://docs.sarvam.ai/api/token-factory/chat-completions). The phone shows a preview as text arrives. A dropped text stream leaves your draft intact. The USB gateway and local models return whole answers. Provisioning encrypts the key with the phone's public key before transfer. The private key stays in Android Keystore. The companion instructions are copied to app-private storage and sent with each request. Use only a personal key on a trusted debug device. A debugger can access the decrypted key while the app uses it. Choose **Remove key from phone** in the cloud panel to remove the installed credential.
+Tap **Cloud off → Connect directly**. The app can now reach Sarvam over HTTPS without USB. Direct replies arrive incrementally through [Sarvam chat completions](https://docs.sarvam.ai/api/token-factory/chat-completions). The phone shows a preview as text arrives. A dropped text stream leaves your draft intact. The USB gateway returns whole answers. Provisioning encrypts the key with the phone's public key before transfer. The private key stays in Android Keystore. The companion instructions are copied to app-private storage and sent with each request. Use only a personal key on a trusted debug device. A debugger can access the decrypted key while the app uses it. Choose **Remove key from phone** in the cloud panel to remove the installed credential.
 
 ### Workspace tools
 

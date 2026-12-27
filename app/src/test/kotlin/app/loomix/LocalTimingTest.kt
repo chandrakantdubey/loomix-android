@@ -65,7 +65,7 @@ class LocalTimingTest {
                 debug = { true },
                 executor = Executor { queuedTasks.add(it) },
                 clock = { now.get() },
-                runner = NativeRunner { path, input, _, timings ->
+                runner = NativeRunner { path, input, _, timings, _ ->
                     assertTrue(path.decodeToString().endsWith("small.gguf"))
                     assertTrue(input.decodeToString().contains(secretPrompt))
                     now.addAndGet(500_000_000L)
@@ -131,7 +131,7 @@ class LocalTimingTest {
                 debug = { false },
                 executor = Executor { it.run() },
                 clock = { error("Clock should not be called when debug timing is disabled") },
-                runner = NativeRunner { _, _, _, timings ->
+                runner = NativeRunner { _, _, _, timings, _ ->
                     sawBuffer = timings
                     "ok".encodeToByteArray()
                 },
@@ -161,7 +161,7 @@ class LocalTimingTest {
                 debug = { true },
                 executor = Executor { queued.add(it) },
                 clock = { now.get() },
-                runner = NativeRunner { _, _, cancelled, timings ->
+                runner = NativeRunner { _, _, cancelled, timings, _ ->
                     nativeCalls++
                     now.addAndGet(80_000_000L)
                     assertTrue(cancelled.get())
@@ -194,7 +194,7 @@ class LocalTimingTest {
                 debug = { true },
                 executor = Executor { queued.add(it) },
                 clock = { now.get() },
-                runner = NativeRunner { _, _, cancelled, timings ->
+                runner = NativeRunner { _, _, cancelled, timings, _ ->
                     jobToCancel?.cancel()
                     assertTrue(cancelled.get())
                     now.addAndGet(25_000_000L)
@@ -234,7 +234,7 @@ class LocalTimingTest {
                 debug = { true },
                 executor = Executor { it.run() },
                 clock = { now.get() },
-                runner = NativeRunner { _, _, _, timings ->
+                runner = NativeRunner { _, _, _, timings, _ ->
                     calls++
                     if (calls == 1) {
                         now.addAndGet(20_000_000L)
@@ -277,7 +277,7 @@ class LocalTimingTest {
                 debug = { true },
                 executor = Executor { it.run() },
                 clock = { 100L },
-                runner = NativeRunner { _, _, _, _ -> error("Should not run") },
+                runner = NativeRunner { _, _, _, _, _ -> error("Should not run") },
                 record = { recorded.add(it) },
             )
             assertThrows(ReplyFailure::class.java) { runBlocking { lowMemory.reply("", emptyList(), "Hi") } }
@@ -291,7 +291,7 @@ class LocalTimingTest {
                 debug = { true },
                 executor = Executor { it.run() },
                 clock = { 100L },
-                runner = NativeRunner { _, _, _, _ -> error("Should not run") },
+                runner = NativeRunner { _, _, _, _, _ -> error("Should not run") },
                 record = { recorded.add(it) },
             )
             assertThrows(ReplyFailure::class.java) { runBlocking { missingPack.reply("", emptyList(), "Hi") } }
@@ -307,7 +307,7 @@ class LocalTimingTest {
                     debug = { true },
                     executor = Executor { it.run() },
                     clock = { 100L },
-                    runner = NativeRunner { _, _, _, _ -> throw IOException("boom") },
+                    runner = NativeRunner { _, _, _, _, _ -> throw IOException("boom") },
                     record = { recorded.add(it) },
                 )
                 assertThrows(ReplyFailure::class.java) { runBlocking { failing.reply("", emptyList(), "Hi") } }
@@ -341,7 +341,7 @@ class LocalTimingTest {
                 debug = { true },
                 executor = Executor { it.run() },
                 clock = { ticks.removeFirst() },
-                runner = NativeRunner { _, _, _, _ -> "Hi".encodeToByteArray() },
+                runner = NativeRunner { _, _, _, _, _ -> "Hi".encodeToByteArray() },
                 record = { recorded.add(it) },
             )
             assertEquals("Hi", runBlocking { model.reply("", emptyList(), "Hi") })

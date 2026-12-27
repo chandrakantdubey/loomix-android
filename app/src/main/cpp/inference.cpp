@@ -86,7 +86,10 @@ struct TimingWriter {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_app_loomix_NativeCpu_generate(JNIEnv *env, jobject, jbyteArray path,
-                                   jbyteArray input, jobject cancellation, jlongArray timings) {
+                                   jbyteArray input, jobject cancellation, jlongArray timings,
+                                   jobject sink) {
+    const auto accept = sink ? env->GetMethodID(env->GetObjectClass(sink), "accept", "([B)V") : nullptr;
+    if (sink && !accept) return nullptr;
     const auto get = env->GetMethodID(env->GetObjectClass(cancellation), "get", "()Z");
     const auto cancelled = [&] { return env->CallBooleanMethod(cancellation, get); };
     std::lock_guard<std::mutex> lock(model_lock);
@@ -135,7 +138,8 @@ Java_app_loomix_NativeCpu_generate(JNIEnv *env, jobject, jbyteArray path,
         params.n_ctx = context_size;
         params.n_batch = 128;
         params.n_ubatch = 128;
-        params.n_threads = params.n_threads_batch = 4;
+        params.n_threads = 4;
+        params.n_threads_batch = 2;
 #ifndef NDEBUG
         const auto context_start = Clock::now();
 #endif
@@ -196,6 +200,14 @@ Java_app_loomix_NativeCpu_generate(JNIEnv *env, jobject, jbyteArray path,
 #endif
             ++generated;
             output.append(piece, length);
+            if (sink && length > 0 && !cancelled()) {
+                auto chunk = env->NewByteArray(length);
+                if (!chunk) return nullptr;
+                env->SetByteArrayRegion(chunk, 0, length, reinterpret_cast<const jbyte *>(piece));
+                if (!env->ExceptionCheck()) env->CallVoidMethod(sink, accept, chunk);
+                env->DeleteLocalRef(chunk);
+                if (env->ExceptionCheck()) return nullptr;
+            }
             if (llama_decode(ctx.get(), llama_batch_get_one(&token, 1))) {
 #ifndef NDEBUG
                 timing.set(GENERATED_TOKENS, generated);
