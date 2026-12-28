@@ -451,7 +451,14 @@ class VoiceSession internal constructor(
         }
         val id = generation
         val (bytes, elapsed) = measureSpeech(clock) {
-            speech.synthesize(spoken, lang, state.preferences.speed / 100.0)
+            try {
+                speech.synthesize(spoken, lang, state.preferences.speed / 100.0)
+            } catch (failure: java.io.IOException) {
+                if ((failure as? ReplyFailure)?.fatal == true) throw failure
+                // One quick retry covers a dropped segment without ending the rehearsal.
+                kotlinx.coroutines.delay(400)
+                speech.synthesize(spoken, lang, state.preferences.speed / 100.0)
+            }
         }
         try {
             markIfCurrent(id) { copy(synthesizeNs = elapsed) }

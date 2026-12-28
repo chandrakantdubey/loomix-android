@@ -94,3 +94,69 @@ class RehearsalRecordTest {
         assertEquals(1, snap.fillers)
     }
 }
+
+class DailyReminderTest {
+    private val zone = java.time.ZoneId.of("Asia/Kolkata")
+    private fun at(hour: Int, minute: Int = 0) = java.time.ZonedDateTime.of(2026, 12, 28, hour, minute, 0, 0, zone)
+
+    @Test fun nextReminderIsLaterTodayWhenTheHourHasNotPassed() {
+        assertEquals(2 * 3_600_000L, DailyReminder.delayMillis(at(16), 18))
+        assertEquals(30 * 60_000L, DailyReminder.delayMillis(at(17, 30), 18))
+    }
+
+    @Test fun nextReminderIsTomorrowWhenTheHourHasPassedOrIsNow() {
+        assertEquals(23 * 3_600_000L, DailyReminder.delayMillis(at(19), 18))
+        assertEquals(24 * 3_600_000L, DailyReminder.delayMillis(at(18), 18))
+    }
+
+    @Test fun invalidHoursAreRejected() {
+        assertTrue(runCatching { DailyReminder.delayMillis(at(9), 24) }.isFailure)
+        assertTrue(runCatching { DailyReminder.delayMillis(at(9), -1) }.isFailure)
+    }
+}
+
+class CoachingContextTest {
+    @Test fun difficultyChangesTheBriefOnlyForFriendlyAndTough() {
+        assertEquals("", difficultyLine("realistic"))
+        assertTrue(difficultyLine("friendly").contains("warm"))
+        assertTrue(difficultyLine("tough").contains("demanding"))
+    }
+
+    @Test fun coachingMentionsLastTimeOnlyWhenThereWasANumber() {
+        val earlier = RehearsalRecord(title = "Pitch", brief = "b", startedAt = 1L, seconds = 60,
+            answers = 2, wpm = 150, fillers = 7, coaching = "")
+        val brief = coachBrief("about 140 words per minute", earlier)
+        assertTrue(brief, brief.contains("Last time on this scenario: about 150 words per minute and 7 filler words"))
+        assertFalse(coachBrief("x", null).contains("Last time"))
+        assertFalse(coachBrief("x", earlier.copy(wpm = 0, fillers = 0)).contains("Last time"))
+    }
+
+    @Test fun beginningARehearsalAddsTheChosenDifficulty() = kotlinx.coroutines.runBlocking {
+        val api = Sarvam("test-key-123", DEFAULT_PERSONA)
+        val chat = Conversation(this) { api }
+        chat.useDirect(api, tools = false)
+        chat.configure(chat.state.value.preferences.copy(difficulty = "tough"))
+        chat.beginRehearsal(Scenario.Pitch)
+        assertTrue(api.scenario!!.contains("demanding"))
+        chat.finishRehearsal()
+    }
+
+    @Test fun clearingRehearsalsEmptiesTheHistory() = kotlinx.coroutines.runBlocking {
+        val chat = Conversation(this) { Generator { _, _, _ -> "ok" } }
+        chat.clearRehearsals()
+        assertTrue(chat.state.value.profile.rehearsals.isEmpty())
+    }
+}
+
+class TrendTest {
+    private fun record(wpm: Int, fillers: Int) = RehearsalRecord(title = "t", brief = "b", startedAt = 0, seconds = 1,
+        answers = 1, wpm = wpm, fillers = fillers, coaching = "")
+
+    @Test fun trendShowsOldestToNewestAndNeedsTwoValues() {
+        val newestFirst = listOf(record(142, 2), record(135, 4), record(128, 6))
+        assertEquals("128 → 135 → 142", trendLine(newestFirst, { it.wpm }))
+        assertEquals("6 → 4 → 2", trendLine(newestFirst, { it.fillers }, keepZero = true))
+        assertNull(trendLine(listOf(record(142, 2)), { it.wpm }))
+        assertNull(trendLine(listOf(record(0, 1), record(150, 1)), { it.wpm }))
+    }
+}

@@ -65,10 +65,26 @@ internal fun customBrief(goal: String) =
         "Choose the most useful role for yourself, usually the other person in that situation, say who you are in one short sentence, " +
         "and stay in role. Do not give feedback until the user ends the rehearsal."
 
-internal fun coachBrief(stats: String?) =
+/** Oldest to newest values for the last few rehearsals, e.g. "128 → 135 → 142". Skips sessions without a number. */
+internal fun trendLine(records: List<RehearsalRecord>, pick: (RehearsalRecord) -> Int, keepZero: Boolean = false): String? {
+    val values = records.take(5).reversed().map(pick).filter { keepZero || it > 0 }
+    return if (values.size >= 2) values.joinToString(" → ") else null
+}
+
+internal fun difficultyLine(level: String) = when (level) {
+    "friendly" -> " Be warm and encouraging. Ask gentler questions and give the user time to think."
+    "tough" -> " Be demanding and skeptical. Press hard on vague or weak answers and do not let anything slide."
+    else -> ""
+}
+
+internal fun coachBrief(stats: String?, previous: RehearsalRecord? = null) =
     "The rehearsal is over. Step out of any role and coach the user. In four short spoken sentences: what worked, " +
         "the first thing to fix, one phrase to try next time, and a comment on pace and filler words if numbers are given." +
-        (stats?.let { " Measured by speech recognition: $it." } ?: "")
+        (stats?.let { " Measured by speech recognition: $it." } ?: "") +
+        (previous?.takeIf { it.wpm > 0 || it.fillers > 0 }?.let {
+            " Last time on this scenario: ${if (it.wpm > 0) "about ${it.wpm} words per minute and " else ""}" +
+                "${it.fillers} filler words. Say briefly whether this time was better."
+        } ?: "")
 
 internal fun languageRule(language: String): String {
     val tongue = Tongue.of(language)

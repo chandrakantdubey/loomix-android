@@ -309,6 +309,7 @@ private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelT
                 Label("I’m your AI companion.", color = Soft, size = 16, center = true)
                 Label("What will you call me?", size = 24, bold = true, center = true)
                 Rename("Choose a name") { open(PanelType.Name) }
+                if (state.direct) RehearsalChips(state, chat, open)
             }
         } else {
             if (state.name.isNotBlank()) {
@@ -320,22 +321,32 @@ private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelT
             if (state.direct) {
                 Label("Tap the microphone and just talk, or rehearse something.", Modifier.padding(top = 4.dp),
                     Soft, size = 15, center = true)
-                Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Scenario.entries.forEach { scenario ->
-                        Action(scenario.title) {
-                            chat.beginRehearsal(scenario)
-                            open(PanelType.Voice)
-                        }
-                    }
-                    Action("Your own") { open(PanelType.Custom) }
-                    if (state.profile.rehearsals.isNotEmpty()) Action("History") { open(PanelType.History) }
-                }
+                RehearsalChips(state, chat, open)
             } else {
                 Label("Add your Sarvam key to talk.", Modifier.padding(top = 4.dp), Soft, size = 15, center = true)
                 Action("Add your Sarvam key", Modifier.padding(top = 10.dp), primary = true) { open(PanelType.Key) }
             }
         }
+    }
+}
+
+@Composable
+private fun RehearsalChips(state: ConversationState, chat: Conversation, open: (PanelType) -> Unit) {
+    val last = state.profile.rehearsals.firstOrNull()
+    Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (last != null) Action("Again: ${last.title}", primary = true) {
+            chat.beginRehearsal(last.title, last.brief)
+            open(PanelType.Voice)
+        }
+        Scenario.entries.forEach { scenario ->
+            Action(scenario.title) {
+                chat.beginRehearsal(scenario)
+                open(PanelType.Voice)
+            }
+        }
+        Action("Your own") { open(PanelType.Custom) }
+        if (state.profile.rehearsals.isNotEmpty()) Action("History") { open(PanelType.History) }
     }
 }
 

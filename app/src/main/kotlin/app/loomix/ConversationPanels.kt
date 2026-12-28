@@ -82,6 +82,10 @@ internal fun ConversationPanel(
         PanelType.History -> Panel("Past rehearsals", close) {
             val formatter = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm") }
             if (state.profile.rehearsals.isEmpty()) Label("Finished rehearsals appear here with their coaching.", color = Soft)
+            trendLine(state.profile.rehearsals, { it.wpm })?.let { Label("Pace, words per minute: $it", color = Mint, size = 14) }
+            trendLine(state.profile.rehearsals, { it.fillers }, keepZero = true)?.let {
+                Label("Filler words per session: $it", color = Mint, size = 14)
+            }
             state.profile.rehearsals.take(10).forEach { record ->
                 val whenText = java.time.Instant.ofEpochMilli(record.startedAt)
                     .atZone(java.time.ZoneId.systemDefault()).format(formatter)
@@ -96,6 +100,12 @@ internal fun ConversationPanel(
                 Action("Try again", Modifier.fillMaxWidth(), enabled = state.direct) {
                     conversation.beginRehearsal(record.title, record.brief)
                     open(PanelType.Voice)
+                }
+            }
+            if (state.profile.rehearsals.isNotEmpty()) {
+                Action("Delete all rehearsal history", Modifier.fillMaxWidth(), tint = Apricot) {
+                    conversation.clearRehearsals()
+                    close()
                 }
             }
         }

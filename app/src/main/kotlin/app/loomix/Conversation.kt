@@ -566,11 +566,15 @@ class Conversation(
         val api = generator as? Sarvam ?: return
         stop()
         api.stats.reset()
-        api.scenario = brief
+        api.scenario = brief + difficultyLine(current.value.preferences.difficulty)
         rehearsalBrief = brief
         rehearsalStarted = clock()
         current.value = current.value.copy(rehearsal = title, contextStart = current.value.turns.size,
             error = null, stepGrant = null)
+    }
+
+    fun clearRehearsals() {
+        persist(current.value.profile.copy(rehearsals = emptyList()))
     }
 
     private var rehearsalBrief = ""
@@ -591,7 +595,7 @@ class Conversation(
         val started = rehearsalStarted
         val before = old.turns.size
         val numbers = api.stats.snapshot()
-        api.scenario = coachBrief(api.stats.summary())
+        api.scenario = coachBrief(api.stats.summary(), old.profile.rehearsals.firstOrNull { it.title == title })
         current.value = old.copy(draft = "Coach me on that rehearsal.", error = null)
         send()
         scope.launch {

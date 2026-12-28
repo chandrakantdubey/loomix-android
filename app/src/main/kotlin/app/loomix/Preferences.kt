@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -25,6 +30,7 @@ data class Preferences(
     val language: String = "auto",
     val largerText: Boolean = false,
     val skipNaming: Boolean = false,
+    val difficulty: String = "realistic",
 )
 
 private val Context.settings by preferencesDataStore("preferences")
@@ -37,12 +43,14 @@ internal class Settings(private val context: Context) {
     private val language = stringPreferencesKey("playbackLocale")
     private val larger = booleanPreferencesKey("largerText")
     private val skipNaming = booleanPreferencesKey("skipNaming")
+    private val difficulty = stringPreferencesKey("difficulty")
 
     suspend fun load(): Preferences {
         val values = context.settings.data.first()
         return Preferences(Detail.entries.find { it.name == values[detail] } ?: Detail.Auto,
             values[portrait] ?: true, values[still] ?: false,
-            values[speed] ?: 100, values[language] ?: "auto", values[larger] ?: false, values[skipNaming] ?: false)
+            values[speed] ?: 100, values[language] ?: "auto", values[larger] ?: false, values[skipNaming] ?: false,
+            values[difficulty] ?: "realistic")
     }
 
     suspend fun save(value: Preferences) {
@@ -54,6 +62,7 @@ internal class Settings(private val context: Context) {
             it[language] = value.language
             it[larger] = value.largerText
             it[skipNaming] = value.skipNaming
+            it[difficulty] = value.difficulty
         }
     }
 }
@@ -76,6 +85,13 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, open: (Pan
         if (state.profile.rehearsals.isNotEmpty()) {
             Label("Rehearsals")
             Action("Past rehearsals and coaching", Modifier.fillMaxWidth()) { open(PanelType.History) }
+        }
+        Label("Rehearsal difficulty")
+        Label("How hard your companion pushes in a role play.", color = Soft)
+        val levels = listOf("friendly", "realistic", "tough")
+        Choices("Friendly" to (prefs.difficulty == "friendly"), "Realistic" to (prefs.difficulty == "realistic"),
+            "Tough" to (prefs.difficulty == "tough")) {
+            chat.configure(prefs.copy(difficulty = levels[it]))
         }
         Label("Appearance")
         Choices("Hologram" to prefs.portrait, "Illustrated" to !prefs.portrait) {
@@ -103,6 +119,7 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, open: (Pan
                 chat.configure(prefs.copy(speed = rates[it]))
             }
         }
+        DailyReminderPanel()
         CheckInPanel()
         Label("Privacy")
         Label("Spoken turns go to Sarvam. Voice ends when you leave Loomix.", color = Soft)
@@ -120,4 +137,43 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, open: (Pan
             }
         }
     }
+}
+
+@Composable
+internal fun DailyReminderPanel() {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    var hour by remember { mutableIntStateOf(DailyReminder.hour(context)) }
+    var chosen by remember { mutableIntStateOf(if (hour >= 0) hour else 18) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun turnOn() {
+        DailyReminder.enable(context, chosen)
+        hour = chosen
+        error = null
+    }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        if (it) turnOn() else error = "Notifications are off. No daily reminder was added."
+    }
+    Label("Daily rehearsal reminder")
+    Label("A private nudge at the same hour each day. It never says what you practised.", color = Soft)
+    val hours = listOf(8, 13, 18, 21)
+    Choices(*hours.map { (if (it < 12) "$it am" else if (it == 12) "12 pm" else "${it - 12} pm") to (chosen == it) }
+        .toTypedArray()) {
+        chosen = hours[it]
+        if (hour >= 0) turnOn()
+    }
+    if (hour >= 0) {
+        Label("On every day at ${if (hour < 12) "$hour am" else if (hour == 12) "12 pm" else "${hour - 12} pm"}.", color = Mint)
+        Action("Turn off daily reminder") {
+            DailyReminder.disable(context)
+            hour = -1
+        }
+    } else {
+        Action("Turn on daily reminder") {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && !CheckIn.permitted(context)) {
+                permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            } else turnOn()
+        }
+    }
+    error?.let { Label(it, color = Apricot) }
 }
