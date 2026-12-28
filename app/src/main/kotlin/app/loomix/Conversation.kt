@@ -460,7 +460,7 @@ class Conversation(
         private var entry: Turn? = null
 
         suspend fun generate(enqueue: suspend (String) -> Unit) {
-            val provider = generator ?: throw ReplyFailure("Choose a reply provider.")
+            val provider = generator ?: throw ReplyFailure("Connect Sarvam to send a message.")
             var queued = 0
             val answer = StringBuilder()
             suspend fun split(final: Boolean) {

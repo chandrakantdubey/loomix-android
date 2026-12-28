@@ -110,7 +110,7 @@ internal class SavedPlanSession(
         }
         if (!bound()) return false
         if (ContextAssembler.route(chat.state.value) == RequestRoute.Off) {
-            message = "Choose a reply provider before asking about this step."
+            message = "Connect Sarvam to ask about this step."
             return false
         }
         val step = steps.firstOrNull { it.id == selectedId } ?: return false
