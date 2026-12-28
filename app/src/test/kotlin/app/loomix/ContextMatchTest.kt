@@ -35,14 +35,13 @@ class ContextMatchTest {
         assertEquals(history, snapshot.history)
     }
 
-    @Test fun inspectorFieldsMatchGatewayDirectAndLocalSerialization() = runBlocking {
+    @Test fun inspectorFieldsMatchTheSarvamRequest() = runBlocking {
         val capture = Capture()
         val chat = Conversation(this) { capture }
         chat.rename("Mira")
-        chat.enable("1234567890")
+        chat.connect()
         chat.saveNote("NOTE-CLOUD")
-        chat.shareNote(true)
-        chat.edit("Hello")
+                chat.edit("Hello")
         val before = chat.state.value
         val snapshot = before.inspect()
         chat.send()
@@ -51,45 +50,15 @@ class ContextMatchTest {
         assertEquals(snapshot.name, sent.first)
         assertEquals(snapshot.history, sent.second)
         assertEquals(snapshot.question, sent.third)
-        assertTrue(sent.third.contains("NOTE-CLOUD"))
+        assertFalse(sent.third.contains("NOTE-CLOUD"))
         assertFalse(snapshot.inspectLines().any { it.contains("1234567890") })
         assertFalse(snapshot.inspectLines().any { it.contains("persona", ignoreCase = true) })
-
-        val gateway = gatewayPayload(sent.first, sent.second, sent.third)
-        assertEquals(sent.first, gateway.getString("name"))
-        assertEquals(sent.third, gateway.getString("question"))
-        assertEquals(0, gateway.getJSONArray("history").length())
-        assertFalse(gateway.toString().contains("1234567890"))
 
         val direct = sarvamMessages("PRIVATE-PERSONA", sent.first, sent.second, sent.third)
         val userFields = (1 until direct.length()).map { direct.getJSONObject(it).getString("content") }
         assertTrue(userFields.contains(sent.third))
         assertTrue(direct.getJSONObject(0).getString("content").contains("PRIVATE-PERSONA"))
         assertFalse(snapshot.inspectLines().any { it.contains("PRIVATE-PERSONA") })
-
-        val local = localInput("PRIVATE-PERSONA", sent.first, sent.second, sent.third)
-        assertTrue(local.contains(sent.third))
-        assertTrue(local.contains("PRIVATE-PERSONA"))
-        assertFalse(snapshot.inspectLines().any { it.contains("PRIVATE-PERSONA") })
-    }
-
-    @Test fun localRetrySerializationOmitsHistoryAndInspectorCanShowThat() {
-        val history = listOf(Turn("Earlier", "Answer"))
-        val first = localInput("Style", "Mira", history, "Next?")
-        val retry = localInput("Style", "Mira", emptyList(), "Next?")
-        assertTrue(first.contains("Earlier"))
-        assertFalse(retry.contains("Earlier"))
-        assertTrue(retry.contains("Next?"))
-        val state = ConversationState(
-            profile = Profile(name = "Mira"),
-            local = ModelPack.Small,
-            turns = history,
-            draft = "Next?",
-        )
-        val retrySnapshot = ContextAssembler.assemble(state, "Next?", retryWithoutHistory = true)
-        assertTrue(retrySnapshot.history.isEmpty())
-        assertTrue(retrySnapshot.inspectLines().any { it.contains("History omitted") })
-        assertEquals(LOCAL_OUTPUT_TOKENS, retrySnapshot.outputTokens)
     }
 
     @Test fun omittedReasonsCoverSharingExpiryCardsAndPlans() = runBlocking {
@@ -106,45 +75,31 @@ class ContextMatchTest {
         capture.calls.last().third.let { assertFalse(it.contains("NOTE-HIDDEN")) }
 
         chat.saveNote("NOTE-EXPIRE", System.currentTimeMillis() + 200)
-        chat.shareNote(true)
-        Thread.sleep(250)
+                Thread.sleep(250)
         val expired = chat.state.value.inspect()
         assertNull(expired.note)
         assertTrue(expired.history.isEmpty())
     }
 
-    @Test fun overflowAndCancellationStayVisibleAndLocalOnlyBlocksNetworkGenerators() = runBlocking {
+    @Test fun overflowStaysVisibleAndSendingRequiresASarvamConnection() = runBlocking {
         val state = ConversationState(
-            profile = Profile().revise("N".repeat(400)),
-            local = ModelPack.Small,
-            draft = "Q".repeat(900),
+            direct = true,
+            draft = "Q".repeat(REQUEST_CHAR_LIMIT + 100),
         )
         val overflow = state.inspect()
         assertNotNull(overflow.overflow)
-        val failure = runCatching { state.input("Q".repeat(900)) }.exceptionOrNull()
+        val failure = runCatching { state.input("Q".repeat(REQUEST_CHAR_LIMIT + 100)) }.exceptionOrNull()
         assertTrue(failure is ReplyFailure)
 
-        var connected = 0
-        val chat = Conversation(this) {
-            connected++
-            Gateway("1234567890")
-        }
-        chat.useLocal(ModelPack.Small) { _, _, _ -> "Offline" }
-        chat.edit("Stay here")
-        chat.send()
-        yield()
-        assertEquals(0, connected)
-        assertEquals("Offline", chat.state.value.turns.single().reply)
-
-        val blocked = ConversationState(assisted = false, local = null)
-        val error = runCatching { ContextAssembler.requireDispatch(blocked, Gateway("1234567890")) }.exceptionOrNull()
+        val blocked = ConversationState(assisted = false, direct = false)
+        val error = runCatching { ContextAssembler.requireDispatch(blocked, Capture()) }.exceptionOrNull()
         assertTrue(error is ReplyFailure)
     }
 
     @Test fun savedPlansStayOutOfRequestsUntilAGrantIsConfirmed() = runBlocking {
         val capture = Capture()
         val chat = Conversation(this) { capture }
-        chat.useLocal(ModelPack.Small, capture)
+        chat.useDirect(capture, tools = false)
         val plan = SavedPlan.create("Pitch", listOf("STEP-SECRET", "Review"), emptySet())
         chat.savePlan(chat.state.value.topic.id, plan)
         yield()

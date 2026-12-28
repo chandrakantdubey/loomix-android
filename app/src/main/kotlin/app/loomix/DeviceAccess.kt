@@ -1,6 +1,5 @@
 package app.loomix
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.security.keystore.KeyGenParameterSpec
@@ -17,13 +16,6 @@ class DeviceAccess(context: Context) {
     internal val settings = Settings(context.applicationContext)
     internal val directory = context.filesDir
     internal val debug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-    private val manager = context.getSystemService(ActivityManager::class.java)
-    internal fun supports(pack: ModelPack) = pack.supportedBy(android.os.Process.is64Bit())
-    internal fun canLoad(pack: ModelPack, resident: Boolean = false): Boolean {
-        val info = ActivityManager.MemoryInfo()
-        manager.getMemoryInfo(info)
-        return supports(pack) && !info.lowMemory && pack.fits(info.availMem, info.threshold, resident)
-    }
 
     private val token = File(directory, "sarvam.bin")
     private val alias = "loomix.sarvam"

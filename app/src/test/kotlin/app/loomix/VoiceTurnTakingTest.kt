@@ -49,7 +49,7 @@ class VoiceTurnTakingTest {
                     if (replies == 1) "First answer." else longReply
                 }
             }
-            chat.enable("1234567890")
+        chat.connect()
             var prompt = "One"
             chat.voice.process(shortArrayOf(1), Audio { prompt }) { _, _ -> }
             withTimeout(2000) { chat.voice.state.first { it.phase == VoicePhase.Listening } }
@@ -182,7 +182,7 @@ class VoiceTurnTakingTest {
                     else reply
                 }
             }
-            chat.enable("1234567890")
+        chat.connect()
             var started = 0
             chat.voice.process(shortArrayOf(1), Audio { prompt }) { _, _ ->
                 if (++started == 2) awaitCancellation()
@@ -214,7 +214,7 @@ class VoiceTurnTakingTest {
                     else "Hello again."
                 }
             }
-            chat.enable("1234567890")
+        chat.connect()
             val speech = object : Audio({ prompt }) {
                 override suspend fun synthesize(text: String, language: String, speed: Double): ByteArray {
                     languages.add(language)
@@ -297,7 +297,7 @@ class VoiceTurnTakingTest {
     @Test fun missingMarkersStayUnsetAndMuteOrRouteChangeKeepsInterruptedIdentity() = runBlocking {
         withTimeout(3000) {
             val chat = Conversation(this) { Generator { _, _, _ -> "Answer" } }
-            chat.enable("1234567890")
+        chat.connect()
             chat.voice.process(shortArrayOf(1), Audio()) { _, _ -> awaitCancellation() }
             yield()
             val playing = chat.voice.lastTiming!!
@@ -331,7 +331,7 @@ class VoiceTurnTakingTest {
     @Test fun stalePlaybackCannotRewriteTheNextTurnsMeasurements() = runBlocking {
         withTimeout(3000) {
             val chat = Conversation(this) { Generator { _, _, _ -> "A repeatable answer." } }
-            chat.enable("1234567890")
+        chat.connect()
             lateinit var late: Continuation<Unit>
             chat.voice.process(shortArrayOf(1), Audio()) { _, _ -> suspendCoroutine { late = it } }
             yield()

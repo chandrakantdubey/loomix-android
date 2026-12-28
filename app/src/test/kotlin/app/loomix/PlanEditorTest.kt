@@ -356,7 +356,6 @@ class PlanEditorTest {
         assertEquals(before, store.writes)
         assertEquals(listOf(turn), chat.state.value.turns)
         assertEquals("Keep this draft", chat.state.value.draft)
-        assertFalse(chat.state.value.shareNote)
         assertTrue(sent.isEmpty())
         assertFalse(chat.state.value.pending)
     }

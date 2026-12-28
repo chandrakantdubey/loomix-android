@@ -28,7 +28,7 @@ class StepEditTest {
         assertFalse(workspaceSchemas().toString().contains(call.name))
         assertTrue(workspaceSchemas(true).toString().contains(call.name))
         suspend fun parse(c: ChatPiece.Call, g: StepGrant?) = runTool(c, "", g) { error("Unexpected translation") }
-        for (g in listOf(null, grant.copy(confirmed = false), grant.copy(route = RequestRoute.Local),
+        for (g in listOf(null, grant.copy(confirmed = false),
             grant.copy(planId = ContextAssembler.DRAFT_PLAN))) {
             assertTrue(runCatching { parse(call, g) }.exceptionOrNull() is ReplyFailure)
         }

@@ -17,7 +17,7 @@ internal fun sceneInput(state: ConversationState, voice: VoiceState, down: Boole
         amplitude = voice.amplitude,
         spread = voice.spread,
         workspace = down,
-        busyCpu = state.local != null && state.pending,
+        busyCpu = false,
         still = still,
         detail = state.preferences.detail,
     )

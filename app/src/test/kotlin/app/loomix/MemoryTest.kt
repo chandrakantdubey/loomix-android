@@ -45,7 +45,7 @@ class MemoryTest {
         val chat = Conversation(this) {
             Generator { _, history, question -> requests.add(history to question); "OK" }
         }
-        chat.enable("1234567890")
+        chat.connect()
         chat.newTopic("Pitch")
         val id = chat.state.value.topic.id
         chat.edit("PRIVATE-5")
@@ -62,20 +62,17 @@ class MemoryTest {
         assertEquals("Unsent", chat.state.value.draft)
         assertEquals("PRIVATE-5", chat.state.value.turns.single().question)
         assertEquals("Hello", chat.state.value.input("Hello"))
-        chat.shareNote(true)
-        chat.send()
+                chat.send()
         yield()
         assertTrue(requests.last().first.isEmpty())
-        assertTrue(requests.last().second.contains("Practice opening"))
-        chat.shareNote(false)
-        assertTrue(chat.state.value.history().isEmpty())
+        assertFalse(requests.last().second.contains("Practice opening"))
         assertFalse(chat.state.value.input("Hello").contains("Practice opening"))
     }
 
-    @Test fun expiredNotesCannotBeRetrieved() {
+    @Test fun savedNotesNeverEnterRequestInput() {
         val profile = Profile().revise("Tuesday", 100L, 10L)
-        val state = ConversationState(profile = profile, local = ModelPack.Small)
-        assertTrue(state.input("Hello", 99).contains("Tuesday"))
+        val state = ConversationState(profile = profile)
+        assertEquals("Hello", state.input("Hello", 99))
         assertEquals("Hello", state.input("Hello", 100))
         assertTrue(profile.purge(100).topic.note.isEmpty())
     }

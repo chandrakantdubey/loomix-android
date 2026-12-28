@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,7 +43,6 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
         if (allowed && cloud != null) conversation.voice.start(context, SarvamSpeech(cloud))
         else conversation.voiceError("Microphone unavailable. You can still type.")
     }
-    var review by remember(state.topic.id) { mutableStateOf<Recall?>(null) }
     var reminder by remember { mutableStateOf<StepTarget?>(null) }
     var panel by remember { mutableStateOf<PanelType?>(null) }
     var expanded by remember { mutableStateOf(false) }
@@ -53,7 +51,7 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
     LaunchedEffect(voice.canInterrupt) { if (voice.canInterrupt) expanded = false }
     if (!state.ready) {
         Box(Modifier.fillMaxSize().background(Night), contentAlignment = Alignment.Center) {
-            Label("Opening topics…")
+            Label("Opening Loomix…")
         }
         return
     }
@@ -61,7 +59,6 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
     fun open(value: PanelType?) {
         if (value != null && voice.active) conversation.voice.end()
         focus.clearFocus()
-        if (value != PanelType.Recall) review = null
         reminder = null
         panel = value
     }
@@ -72,7 +69,6 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
             consumed()
             return@LaunchedEffect
         }
-        // Wait for the topic switch to be durable before opening its editor.
         if (state.topic.id != target.topic) {
             conversation.switchTopic(target.topic)
             return@LaunchedEffect
@@ -91,29 +87,20 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Header(state, { open(PanelType.Name) }, { open(PanelType.Settings) }) {
-                open(if (panel == PanelType.Cloud) null else PanelType.Cloud)
-            }
-            if (panel == null && (state.topic.title != "Home" || state.saving || state.shareNote || state.privateNext)) {
+            Header(state, { open(PanelType.Name) }, { open(PanelType.Settings) })
+            if (panel == null && (state.saving || state.privateNext)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable(role = Role.Button) { open(PanelType.Topics) }
-                        .padding(horizontal = 12.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Glyph(Icons.AutoMirrored.Rounded.List, Mint)
-                    Label(state.topic.title, Modifier.weight(1f).padding(start = 10.dp), lines = 1)
                     if (state.saving) { Label("Saving…", color = Soft, size = 14) }
                     if (state.privateNext) { Label("Next turn unsaved", color = Mint, size = 14) }
-                    if (state.shareNote) { Label("Note shared", color = Apricot, size = 14) }
-                    Glyph(Icons.Rounded.KeyboardArrowDown, Soft)
                 }
             }
             BoxWithConstraints(Modifier.weight(1f).padding(bottom = 14.dp)) {
                 val compact = maxHeight < 480.dp
                 val engaged = state.turns.isNotEmpty() || state.pending || voice.active
                 val hasWork = state.turns.lastOrNull()?.workspace != null
-                // Reserve the upper viewport independently of token count and scroll position.
                 val fraction = when {
                     panel != null -> .29f
                     compact -> .30f
@@ -144,12 +131,11 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                         label = "Conversation workspace",
                     ) { current ->
                         if (current != null) {
-                            ConversationPanel(current, state, conversation, reminder, review, startVoice = {
+                            ConversationPanel(current, state, conversation, reminder, startVoice = {
                                 open(null)
                                 expanded = false
                                 mic.launch(android.Manifest.permission.RECORD_AUDIO)
                             }, open = ::open) {
-                                if (current == PanelType.Recall && conversation.state.value.recall != null) expanded = false
                                 open(null)
                             }
                         } else {
@@ -170,10 +156,7 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                                             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                                                 ConversationFeed(state, voice, expanded, { expanded = !expanded },
                                                     { open(PanelType.Reply) }, { open(PanelType.Listen) },
-                                                    { selection ->
-                                                        review = selection
-                                                        open(PanelType.Recall)
-                                                    }, conversation::updatePlan)
+                                                    conversation::updatePlan)
                                             }
                                         }
                                         !compact || resumePlan(state) != null -> Greeting(state, conversation, ::open)
@@ -204,23 +187,13 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                                 } else if (!state.pending) {
                                     CompanionActions(conversation.access?.debug == true, compact || engaged, ::open)
                                 }
-                                state.recall?.let { selection ->
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Label("Continuing · ${selection.exchange.question}",
-                                            Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Review exchange") {
-                                                review = selection
-                                                open(PanelType.Recall)
-                                            }.padding(vertical = 12.dp), Mint, size = 14, lines = 1)
-                                        Action("Remove", onClick = conversation::removeExchange)
-                                    }
-                                }
                                 state.stepGrant?.takeIf { it.confirmed }?.let { grant ->
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         Label("Next message · ${grant.stepText}", Modifier.weight(1f), Mint, size = 14, lines = 1)
                                         Action("Remove", onClick = conversation::cancelStepPreview)
                                     }
                                 }
-                                Composer(state, conversation, { open(PanelType.Cloud) }) {
+                                Composer(state, conversation) {
                                     focus.clearFocus()
                                     expanded = false
                                     conversation.send()
@@ -235,7 +208,7 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
 }
 
 @Composable
-private fun Header(state: ConversationState, name: () -> Unit, settings: () -> Unit, cloud: () -> Unit) {
+private fun Header(state: ConversationState, name: () -> Unit, settings: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).heightIn(min = 48.dp)
@@ -252,19 +225,15 @@ private fun Header(state: ConversationState, name: () -> Unit, settings: () -> U
             Label(state.name.ifBlank { "Loomix" }, Modifier.padding(horizontal = 9.dp), size = 20,
                 bold = true, lines = 1)
         }
-        Row(Modifier.heightIn(min = 48.dp).clip(CircleShape)
-            .clickable(role = Role.Button, onClickLabel = "Reply settings", onClick = cloud)
-            .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val color = if (state.assisted) Mint else Soft
+        Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            val color = if (state.direct) Mint else Soft
             Box(Modifier.size(7.dp).background(color, CircleShape))
             Label(when {
                 state.toolsEnabled -> "Sarvam + tools"
-                state.assisted -> "Sarvam"
-                state.local != null -> if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f)
-                    "Local" else "Local · ${state.local.label}"
-                else -> "Cloud off"
+                state.direct -> "Sarvam"
+                else -> "Needs key"
             }, Modifier.padding(start = 7.dp), color, size = 14, lines = 1)
-            Glyph(Icons.Rounded.KeyboardArrowDown, color)
         }
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = settings)
             .semantics { contentDescription = "Settings" }, contentAlignment = Alignment.Center) {
@@ -287,7 +256,6 @@ private fun Rename(name: String, onClick: () -> Unit) {
 @Composable
 private fun CompanionActions(voiceAvailable: Boolean, compact: Boolean, open: (PanelType) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Shortcut("Memory", Icons.AutoMirrored.Rounded.List, compact) { open(PanelType.Topics) }
         if (voiceAvailable) {
             val cyan = Color(0xFF92E6F9)
             Canvas(Modifier.size(if (compact) 54.dp else 86.dp).clip(CircleShape)
@@ -327,28 +295,17 @@ private fun RowScope.Shortcut(title: String, icon: ImageVector, compact: Boolean
 private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelType) -> Unit) {
     val offerName = state.name.isBlank() && !state.preferences.skipNaming
     val resume = resumePlan(state)
-    val note = state.topic.note.isNotBlank() && state.topic.valid(System.currentTimeMillis())
     Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         if (resume != null) {
             PlanFocus(state, chat) { open(PanelType.SavedPlan) }
-        }
-        if (note) {
-            Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { open(PanelType.Resume) },
-                verticalAlignment = Alignment.CenterVertically) {
-                Label("Resume from your note", color = Mint, size = 16)
-                Glyph(Icons.AutoMirrored.Rounded.ArrowForward, Mint, Modifier.padding(start = 8.dp))
-            }
-            if (resume == null) Action("Something else") { open(PanelType.Topics) }
-        } else if (resume == null) {
-            if (offerName) {
-                Label("I’m your AI companion.", color = Soft, size = 16, center = true)
-                Label("What will you call me?", size = 24, bold = true, center = true)
-                Rename("Choose a name") { open(PanelType.Name) }
-            } else {
-                Label("What’s on your mind?", size = 24, bold = true, center = true)
-                if (!state.assisted && state.local == null) {
-                    Label("You can start a plan in Workspace.", color = Soft, size = 15, center = true)
-                }
+        } else if (offerName) {
+            Label("I’m your AI companion.", color = Soft, size = 16, center = true)
+            Label("What will you call me?", size = 24, bold = true, center = true)
+            Rename("Choose a name") { open(PanelType.Name) }
+        } else {
+            Label("What’s on your mind?", size = 24, bold = true, center = true)
+            if (!state.direct) {
+                Label("Install a personal Sarvam key to talk.", color = Soft, size = 15, center = true)
             }
         }
     }
@@ -356,12 +313,12 @@ private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelT
 
 @Composable
 private fun Composer(
-    state: ConversationState, conversation: Conversation, setup: () -> Unit, send: () -> Unit,
+    state: ConversationState, conversation: Conversation, send: () -> Unit,
 ) {
     Field(state.draft, conversation::edit, "Write a message", readOnly = state.pending) {
         when {
             state.pending -> Action("Stop", onClick = conversation::stop)
-            !state.assisted && state.local == null -> Action("Set up", onClick = setup)
+            !state.direct -> Label("Needs key", color = Soft, size = 14)
             else -> {
                 val enabled = state.draft.isNotBlank()
                 Box(Modifier.size(48.dp).clip(CircleShape).background(if (enabled) Mint else Line)

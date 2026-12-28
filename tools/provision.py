@@ -41,7 +41,7 @@ def main():
         ], input=match[1].encode())
     install("companion.txt", persona.encode())
     install("sarvam.bin", sealed)
-    print("Installed. Open Cloud off and choose Connect directly.")
+    print("Installed. Open Loomix; Sarvam connects when the phone key is present.")
 
 
 if __name__ == "__main__":

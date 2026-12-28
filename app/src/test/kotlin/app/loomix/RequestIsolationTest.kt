@@ -9,7 +9,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RequestIsolationTest {
-    private enum class Route { Gateway, Direct, Local }
+    private enum class Route { Connected, Direct }
 
     private data class Call(
         val name: String,
@@ -56,9 +56,8 @@ class RequestIsolationTest {
     private fun kotlinx.coroutines.CoroutineScope.open(route: Route, capture: Capture): Conversation {
         val chat = Conversation(this) { capture }
         when (route) {
-            Route.Gateway -> chat.enable("1234567890")
+            Route.Connected -> chat.connect()
             Route.Direct -> chat.useDirect(capture, tools = false)
-            Route.Local -> chat.useLocal(ModelPack.Small, capture)
         }
         return chat
     }
@@ -81,7 +80,7 @@ class RequestIsolationTest {
 
     @Test fun generatorArgumentsAreNotSerializedNetworkEvidence() = runBlocking {
         val capture = Capture()
-        val chat = open(Route.Gateway, capture)
+        val chat = open(Route.Connected, capture)
         chat.rename("Mira")
         chat.newTopic("Pitch")
         chat.ask("Hello")
@@ -91,12 +90,11 @@ class RequestIsolationTest {
         assertTrue(call.history.isEmpty())
         assertNull(call.original)
         // These assertions inspect Conversation -> Generator arguments only.
-        // Sarvam, Gateway and localInput serialization stay out of this task.
         call.assertOmits("Pitch", "1234567890")
     }
 
-    @Test fun cloudNotesStayOutUntilOptInAndLeaveAfterRevocation() = runBlocking {
-        for (route in listOf(Route.Gateway, Route.Direct)) {
+    @Test fun savedNotesNeverLeaveThePhone() = runBlocking {
+        for (route in listOf(Route.Connected, Route.Direct)) {
             val capture = Capture()
             val chat = open(route, capture)
             chat.saveNote("NOTE-CLOUD")
@@ -104,70 +102,30 @@ class RequestIsolationTest {
             capture.calls.last().assertOmits("NOTE-CLOUD")
             assertEquals("Hello", capture.calls.last().question)
 
-            chat.shareNote(true)
-            chat.ask("Include it")
-            assertTrue(capture.calls.last().question.contains("NOTE-CLOUD"))
-            assertTrue(capture.calls.last().history.isEmpty())
+                        chat.ask("Include it")
+            capture.calls.last().assertOmits("NOTE-CLOUD")
 
-            chat.shareNote(false)
-            chat.ask("Follow up")
-            capture.calls.last().assertOmits("NOTE-CLOUD", "Include it")
+                        chat.ask("Follow up")
+            capture.calls.last().assertOmits("NOTE-CLOUD")
             assertEquals("Follow up", capture.calls.last().question)
-            assertTrue(capture.calls.last().history.isEmpty())
-        }
-    }
-
-    @Test fun localRequestsIncludeTheActiveNoteWithoutCloudSharing() = runBlocking {
-        val capture = Capture()
-        val chat = open(Route.Local, capture)
-        chat.saveNote("NOTE-LOCAL")
-        chat.ask("Hello")
-        assertTrue(capture.calls.single().question.contains("NOTE-LOCAL"))
-        assertTrue(capture.calls.single().question.endsWith("Hello"))
-        assertFalse(chat.state.value.shareNote)
-        assertFalse(chat.state.value.assisted)
-    }
-
-    @Test fun expiredNotesAndHistoryStayOutOfLaterRequests() = runBlocking {
-        for (route in Route.entries) {
-            val capture = Capture()
-            val chat = open(route, capture)
-            val expires = System.currentTimeMillis() + 250
-            chat.saveNote("NOTE-EXPIRED", expires)
-            if (route != Route.Local) chat.shareNote(true)
-            chat.ask("PRIVATE-LIVE")
-            assertTrue(capture.calls.last().question.contains("NOTE-EXPIRED"))
-            Thread.sleep(300)
-            chat.ask("Hello")
-            val call = capture.calls.last()
-            call.assertOmits("NOTE-EXPIRED", "PRIVATE-LIVE")
-            assertEquals("Hello", call.question)
-            assertTrue(call.history.isEmpty())
-            assertTrue(chat.state.value.history().isEmpty())
         }
     }
 
     @Test fun providerSwitchFencesEarlierTurnsOnEveryRoute() = runBlocking {
         val capture = Capture()
         val chat = Conversation(this) { capture }
-        chat.enable("1234567890")
+        chat.connect()
         chat.ask("PRIVATE-GW")
         chat.disable()
-        chat.useLocal(ModelPack.Small, capture)
-        chat.ask("Local follow-up")
+        chat.useDirect(capture, tools = false)
+        chat.ask("Direct follow-up")
         capture.calls.last().assertOmits("PRIVATE-GW")
         assertTrue(capture.calls.last().history.isEmpty())
 
         chat.disable()
-        chat.useDirect(capture, tools = false)
-        chat.ask("Direct follow-up")
-        capture.calls.last().assertOmits("PRIVATE-GW", "Local follow-up")
-        assertTrue(capture.calls.last().history.isEmpty())
-
-        chat.disable()
-        chat.enable("1234567890")
-        chat.ask("Gateway follow-up")
-        capture.calls.last().assertOmits("PRIVATE-GW", "Local follow-up", "Direct follow-up")
+        chat.connect()
+        chat.ask("Reconnect follow-up")
+        capture.calls.last().assertOmits("PRIVATE-GW", "Direct follow-up")
         assertTrue(capture.calls.last().history.isEmpty())
     }
 
@@ -178,7 +136,6 @@ class RequestIsolationTest {
             chat.newTopic("Pitch")
             val pitch = chat.state.value.topic.id
             chat.saveNote("NOTE-PITCH")
-            if (route != Route.Local) chat.shareNote(true)
             chat.ask("PRIVATE-5")
             chat.edit("UNSENT-PITCH")
             chat.newTopic("Dinner")
@@ -186,13 +143,8 @@ class RequestIsolationTest {
             chat.ask("Recipe")
             val dinner = capture.calls.last()
             dinner.assertOmits("PRIVATE-5", "NOTE-PITCH", "UNSENT-PITCH", "Pitch")
-            if (route == Route.Local) {
-                assertTrue(dinner.question.contains("NOTE-DINNER"))
-                assertTrue(dinner.question.endsWith("Recipe"))
-            } else {
-                dinner.assertOmits("NOTE-DINNER")
-                assertEquals("Recipe", dinner.question)
-            }
+            dinner.assertOmits("NOTE-DINNER")
+            assertEquals("Recipe", dinner.question)
             assertTrue(dinner.history.isEmpty())
 
             chat.switchTopic(pitch)
@@ -200,8 +152,7 @@ class RequestIsolationTest {
             chat.ask("Continue pitch")
             val resumed = capture.calls.last()
             resumed.assertOmits("Recipe", "NOTE-DINNER", "Dinner")
-            if (route == Route.Local) assertTrue(resumed.question.contains("NOTE-PITCH"))
-            else resumed.assertOmits("NOTE-PITCH")
+            resumed.assertOmits("NOTE-PITCH")
         }
     }
 
@@ -238,7 +189,7 @@ class RequestIsolationTest {
         val heard = "A complete first sentence with a clear ending."
         val unheard = "UNHEARD-TAIL. ".repeat(12).trim()
         val capture = Capture(answer = heard + "\n\n" + unheard)
-        val chat = open(Route.Gateway, capture)
+        val chat = open(Route.Connected, capture)
         var started = 0
         chat.voice.process(shortArrayOf(1), Audio()) { _, _ ->
             if (++started == 2) awaitCancellation()
@@ -256,7 +207,7 @@ class RequestIsolationTest {
 
     @Test fun fullyUnheardRepliesDoNotEnterLaterHistory() = runBlocking {
         val capture = Capture(answer = "UNHEARD-ONLY")
-        val chat = open(Route.Gateway, capture)
+        val chat = open(Route.Connected, capture)
         chat.voice.process(shortArrayOf(1), Audio()) { _, _ -> awaitCancellation() }
         yield()
         assertEquals("UNHEARD-ONLY", chat.state.value.turns.single().reply)
@@ -292,7 +243,7 @@ class RequestIsolationTest {
         assertFalse(capture.calls.last().history.any { it.reply.contains("STEP-EDIT") || it.question.contains("STEP-EDIT") })
     }
 
-    @Test fun sharedNotesReachToolCallsWithoutEnteringTheOriginalUtterance() = runBlocking {
+    @Test fun savedNotesStayOutOfToolCallsAndTheOriginalUtterance() = runBlocking {
         val capture = Capture(answer = "Here is the plan.", card = WorkspaceCard.Plan("Walk", listOf("Light", "Shoot")))
         val chat = Conversation(this) { capture }
         chat.useDirect(capture, tools = true)
@@ -301,10 +252,9 @@ class RequestIsolationTest {
         capture.calls.last().assertOmits("NOTE-TOOL")
         assertEquals("Plan", capture.calls.last().original)
 
-        chat.shareNote(true)
-        chat.ask("Plan again")
+                chat.ask("Plan again")
         val shared = capture.calls.last()
-        assertTrue(shared.question.contains("NOTE-TOOL"))
+        shared.assertOmits("NOTE-TOOL")
         assertEquals("Plan again", shared.original)
         assertFalse(shared.original!!.contains("NOTE-TOOL"))
     }

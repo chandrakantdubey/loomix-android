@@ -58,7 +58,7 @@ internal abstract class PrivateDatabase : RoomDatabase() {
     abstract fun archives(): ArchiveDao
 }
 
-internal class Vault(private val db: PrivateDatabase, private val alias: String, private val context: Context? = null) : Memory, ArchiveStore {
+internal class Vault(private val db: PrivateDatabase, private val alias: String, private val context: Context? = null) : Memory {
     constructor(context: Context) : this(
         Room.databaseBuilder(context, PrivateDatabase::class.java, "private.db")
             .addMigrations(MIGRATION_1_2)
@@ -97,29 +97,5 @@ internal class Vault(private val db: PrivateDatabase, private val alias: String,
         check(cipher.iv.size == 12)
         db.profiles().write(SavedProfile(1, cipher.iv + cipher.doFinal(bytes)))
         if (context != null) CheckIn.reconcile(context, profile)
-    }
-
-    override suspend fun read(topicId: String): ArchiveThread? = withContext(Dispatchers.IO) {
-        val data = db.archives().read(topicId)?.sealedData ?: return@withContext null
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, data, 0, 12))
-        ArchiveThread.decode(cipher.doFinal(data, 12, data.size - 12))
-    }
-
-    override suspend fun write(thread: ArchiveThread) = withContext(Dispatchers.IO) {
-        val bytes = thread.encode()
-        require(bytes.size <= 1024 * 1024) { "Archive exceeds the storage limit." }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key(true))
-        check(cipher.iv.size == 12)
-        db.archives().write(SavedArchive(thread.topicId, cipher.iv + cipher.doFinal(bytes)))
-    }
-
-    override suspend fun delete(topicId: String) = withContext(Dispatchers.IO) {
-        db.archives().delete(topicId)
-    }
-
-    override suspend fun topics(): List<String> = withContext(Dispatchers.IO) {
-        db.archives().topics()
     }
 }

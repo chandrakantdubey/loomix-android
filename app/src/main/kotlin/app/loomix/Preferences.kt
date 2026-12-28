@@ -23,8 +23,6 @@ data class Preferences(
     val language: String = "auto",
     val largerText: Boolean = false,
     val skipNaming: Boolean = false,
-    val quickLocal: Boolean = false,
-    val retainConversations: Boolean = false,
 )
 
 private val Context.settings by preferencesDataStore("preferences")
@@ -36,16 +34,13 @@ internal class Settings(private val context: Context) {
     private val speed = intPreferencesKey("pace")
     private val language = stringPreferencesKey("playbackLocale")
     private val larger = booleanPreferencesKey("largerText")
-    private val quickLocal = booleanPreferencesKey("quickLocal")
     private val skipNaming = booleanPreferencesKey("skipNaming")
-    private val retainConversations = booleanPreferencesKey("retainConversations")
 
     suspend fun load(): Preferences {
         val values = context.settings.data.first()
         return Preferences(Detail.entries.find { it.name == values[detail] } ?: Detail.Auto,
             values[portrait] ?: true, values[still] ?: false,
-            values[speed] ?: 100, values[language] ?: "auto", values[larger] ?: false, values[skipNaming] ?: false,
-            values[quickLocal] ?: false, values[retainConversations] ?: false)
+            values[speed] ?: 100, values[language] ?: "auto", values[larger] ?: false, values[skipNaming] ?: false)
     }
 
     suspend fun save(value: Preferences) {
@@ -56,9 +51,7 @@ internal class Settings(private val context: Context) {
             it[speed] = value.speed
             it[language] = value.language
             it[larger] = value.largerText
-            it[quickLocal] = value.quickLocal
             it[skipNaming] = value.skipNaming
-            it[retainConversations] = value.retainConversations
         }
     }
 }
@@ -88,7 +81,7 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, close: () 
             chat.configure(prefs.copy(largerText = it == 1))
         }
         if (chat.access?.debug == true) {
-            Label("Cloud voice")
+            Label("Voice")
             Label("Playback language and speed apply to the next spoken reply.", color = Soft)
             val languages = listOf("auto", "en-IN", "hi-IN")
             Choices("Auto" to (prefs.language == "auto"), "English" to (prefs.language == "en-IN"),
@@ -102,13 +95,17 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, close: () 
         }
         CheckInPanel()
         Label("Privacy")
-        Label(if (chat.access?.debug == true)
-            "Choose a reply provider in the top bar. Cloud access starts off. Voice ends when you leave Loomix."
-            else "This build can only generate on this phone. Manage your Qwen files in the top bar.", color = Soft)
-        Action(if (prefs.retainConversations) "Stop keeping conversations" else "Keep conversations on this phone") {
-            chat.retainConversations(!prefs.retainConversations)
+        Label("Spoken turns go to Sarvam. Voice ends when you leave Loomix.", color = Soft)
+        val device = chat.access
+        if (device?.available() == true) {
+            Action(if (chat.state.value.toolsEnabled) "Turn off tools" else "Enable tools") {
+                chat.direct(tools = !chat.state.value.toolsEnabled)
+            }
+            Action("Remove key from phone") {
+                chat.disable()
+                if (!device.remove()) chat.voiceError("Couldn’t remove the phone key.")
+                close()
+            }
         }
-        Label("Keeping a conversation stores approved turns on this phone. Opening them later does not send them.", color = Soft)
-        Action("Disconnect providers") { chat.disable(); close() }
     }
 }

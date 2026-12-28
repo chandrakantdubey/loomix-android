@@ -153,12 +153,10 @@ class PlanContinuityTest {
         idle(chat)
         chat.savePlan(chat.state.value.topic.id, plan("plan-home", "Pitch", "Open"))
         idle(chat)
-        chat.shareNote(true)
-        val restarted = chat(this, store)
+                val restarted = chat(this, store)
         ready(restarted)
         assertEquals("", restarted.state.value.topic.note)
         assertEquals("plan-home", restarted.state.value.topic.plan?.id)
-        assertFalse(restarted.state.value.shareNote)
         assertEquals("What next?", restarted.state.value.input("What next?", now = 10L))
         assertFalse(restarted.state.value.input("What next?", now = 10L).contains("PRIVATE-NOTE"))
     }

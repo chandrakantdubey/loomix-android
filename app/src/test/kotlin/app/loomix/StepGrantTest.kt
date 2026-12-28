@@ -117,7 +117,7 @@ class StepGrantTest {
 
         grant()
         chat.disable()
-        chat.useLocal(ModelPack.Small, capture)
+        chat.useDirect(capture, tools = false)
         chat.edit("Make this step easier")
         chat.send()
         yield()

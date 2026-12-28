@@ -6,9 +6,9 @@ import org.junit.Test
 
 class CompanionSceneTest {
     @Test fun onlyPlaybackDrivesTheVoiceTrace() {
-        val chat = ConversationState(pending = true, local = ModelPack.Small)
+        val chat = ConversationState(pending = true)
         fun input(phase: VoicePhase) = sceneInput(chat, VoiceState(phase, 1f), false, false)
-        assertTrue(input(VoicePhase.Off).busyCpu)
+        assertFalse(input(VoicePhase.Off).busyCpu)
         assertEquals(Attention.Thinking, input(VoicePhase.Preparing).attention)
         assertEquals(Attention.Speaking, input(VoicePhase.Speaking).attention)
         assertEquals(Attention.Listening, input(VoicePhase.Hearing).attention)

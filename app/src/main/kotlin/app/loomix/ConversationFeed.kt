@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ConversationFeed(
     state: ConversationState, voice: VoiceState, history: Boolean, toggle: () -> Unit, work: () -> Unit,
-    listen: () -> Unit, review: (Recall) -> Unit, editPlan: (Turn, List<String>, Set<Int>) -> Unit,
+    listen: () -> Unit, editPlan: (Turn, List<String>, Set<Int>) -> Unit,
 ) {
     val last = state.turns.lastOrNull()
     val size = if (state.preferences.largerText) 21 else 18
@@ -49,9 +49,6 @@ internal fun ConversationFeed(
                         Label(turn.question, color = Soft, size = 15)
                         turn.workspace?.let { ToolOutput(it, null) }
                         if (turn.workspace !is WorkspaceCard.Translation) Label(turn.reply, size = size)
-                        if (!voice.active && state.recall == null && state.canResume(index)) {
-                            Action("Continue from here") { state.reviewExchange(index)?.let(review) }
-                        }
                         Spacer(Modifier.fillMaxWidth().height(1.dp).background(Line))
                     }
                 }
@@ -93,11 +90,6 @@ internal fun ConversationFeed(
                         val proposals = remember(last.reply) { proposals(last.reply) }
                         Row(Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (state.recall == null && state.canResume(state.turns.lastIndex)) {
-                                Action("Continue from here", primary = true) {
-                                    state.reviewExchange(state.turns.lastIndex)?.let(review)
-                                }
-                            }
                             if (state.canReadAloud) Action("Hear reply", icon = Icons.Rounded.PlayArrow, onClick = listen)
                             Action(when {
                                 last.workspace is WorkspaceCard.StepEdit -> "Review change"

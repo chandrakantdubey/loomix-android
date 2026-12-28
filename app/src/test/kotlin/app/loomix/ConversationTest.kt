@@ -27,8 +27,6 @@ class ConversationTest {
         val chat = Conversation(this) { error("Cloud disabled") }
         chat.edit("Hello")
         chat.send()
-        chat.enable("123")
-        chat.send()
         assertFalse(chat.state.value.assisted)
         assertEquals("Hello", chat.state.value.draft)
     }
@@ -41,7 +39,7 @@ class ConversationTest {
                 "Answer"
             }
         }
-        chat.enable("1234567890")
+        chat.connect()
         repeat(5) {
             if (it == 4) chat.rename(" Chai ")
             chat.edit("Question $it")
@@ -63,7 +61,7 @@ class ConversationTest {
                 if (question == "First") suspendCoroutine { late = it } else "New reply"
             }
         }
-        chat.enable("1234567890")
+        chat.connect()
         chat.edit("First")
         chat.send()
         yield()
@@ -90,7 +88,7 @@ class ConversationTest {
                 }
             }
         }
-        chat.enable("1234567890")
+        chat.connect()
         chat.edit("Hello")
         chat.send()
         yield()
@@ -106,7 +104,7 @@ class ConversationTest {
     @Test fun failuresPreserveTheDraftWithoutAddingHistory() = runBlocking {
         for (failure in listOf(SocketTimeoutException(), IOException(), ReplyFailure("Denied"))) {
             val chat = Conversation(this) { Generator { _, _, _ -> throw failure } }
-            chat.enable("1234567890")
+        chat.connect()
             chat.edit("Hello")
             chat.send()
             yield()

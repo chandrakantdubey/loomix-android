@@ -25,7 +25,7 @@ class PlaybackTest {
     private fun onMain(block: suspend (Conversation) -> Unit) = runBlocking {
         withContext(Dispatchers.Main.immediate) {
             val chat = Conversation(this) { Generator { _, _, _ -> "A short answer." } }
-            chat.enable("1234567890")
+        chat.connect()
             try {
                 withTimeout(8000) { block(chat) }
             } finally {

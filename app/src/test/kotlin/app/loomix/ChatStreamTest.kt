@@ -52,7 +52,7 @@ class ChatStreamTest {
                 awaitCancellation()
             }
         }
-        chat.enable("1234567890")
+        chat.connect()
         chat.edit("Draft")
         chat.send()
         yield()
@@ -65,7 +65,7 @@ class ChatStreamTest {
 
     @Test fun droppedStreamKeepsTheDraftAndClearsPartialText() = runBlocking {
         val chat = Conversation(this) { StreamGenerator { emit("A"); throw IOException() } }
-        chat.enable("1234567890")
+        chat.connect()
         chat.edit("Draft")
         chat.send()
         yield()

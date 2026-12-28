@@ -124,7 +124,7 @@ class WorkspaceToolsTest {
         chat.send()
         yield()
         chat.disable()
-        chat.useLocal(ModelPack.Small, provider)
+        chat.useDirect(provider, false)
         chat.edit("Plan")
         chat.send()
         yield()

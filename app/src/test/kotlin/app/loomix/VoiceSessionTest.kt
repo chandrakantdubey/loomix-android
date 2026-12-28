@@ -17,7 +17,7 @@ class VoiceSessionTest {
 
     @Test fun interruptedSynthesisCannotPlayAfterTheNextTurn() = runBlocking {
         val chat = Conversation(this) { Generator { _, _, _ -> "Answer" } }
-        chat.enable("1234567890")
+        chat.connect()
         lateinit var late: Continuation<ByteArray>
         val delayed = object : Audio() {
             override suspend fun synthesize(text: String, language: String, speed: Double) =
@@ -44,7 +44,7 @@ class VoiceSessionTest {
 
     @Test fun twoInterruptionsCancelPlaybackAndNeverResumeQueuedClauses() = runBlocking {
         val chat = Conversation(this) { Generator { _, _, _ -> "Long response. ".repeat(20) } }
-        chat.enable("1234567890")
+        chat.connect()
         var started = 0
         var stopped = 0
         repeat(2) {
@@ -71,7 +71,7 @@ class VoiceSessionTest {
             context = history
             reply
         } }
-        chat.enable("1234567890")
+        chat.connect()
         var started = 0
         chat.voice.process(shortArrayOf(1), Audio()) { _, _ ->
             if (++started == 2) awaitCancellation()
@@ -89,7 +89,7 @@ class VoiceSessionTest {
 
     @Test fun delayedPlaybackCannotAdvanceAReplacementTurn() = runBlocking {
         val chat = Conversation(this) { Generator { _, _, _ -> "A repeatable answer." } }
-        chat.enable("1234567890")
+        chat.connect()
         lateinit var late: Continuation<Unit>
         chat.voice.process(shortArrayOf(1), Audio()) { _, _ -> suspendCoroutine { late = it } }
         yield()
@@ -124,7 +124,7 @@ class VoiceSessionTest {
                 }
             }
         }
-        chat.enable("1234567890")
+        chat.connect()
         val heard = mutableListOf<String>()
         chat.voice.process(shortArrayOf(1), Audio()) { _, part -> heard.add(part) }
         yield()

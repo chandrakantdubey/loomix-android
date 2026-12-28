@@ -38,7 +38,7 @@ class VoiceCancellationTest {
     @Test fun muteCancelsPlaybackAndLateSynthesisCannotResume() = runBlocking {
         withTimeout(2000) {
             val chat = Conversation(this) { Generator { _, _, _ -> "Answer" } }
-            chat.enable("1234567890")
+        chat.connect()
             var late: Continuation<ByteArray>? = null
             val delayed = object : Audio() {
                 override suspend fun synthesize(text: String, language: String, speed: Double) =
@@ -66,7 +66,7 @@ class VoiceCancellationTest {
 
     @Test fun explicitStopEndsTheSessionAndDropsQueuedSpeech() = runBlocking {
         val chat = Conversation(this) { Generator { _, _, _ -> "Long response. ".repeat(12) } }
-        chat.enable("1234567890")
+        chat.connect()
         var started = 0
         chat.voice.process(shortArrayOf(1), Audio()) { _, _ ->
             started++
@@ -84,7 +84,7 @@ class VoiceCancellationTest {
 
     @Test fun routeChangeAndFocusLossEndTheActiveTurn() = runBlocking {
         val chat = Conversation(this) { Generator { _, _, _ -> "Answer" } }
-        chat.enable("1234567890")
+        chat.connect()
         chat.voice.process(shortArrayOf(1), Audio()) { _, _ -> awaitCancellation() }
         yield()
         chat.voice.noteRouteChange()
@@ -94,7 +94,7 @@ class VoiceCancellationTest {
 
         chat.edit("")
         val again = Conversation(this) { Generator { _, _, _ -> "Answer" } }
-        again.enable("1234567890")
+        again.connect()
         again.voice.process(shortArrayOf(2), Audio()) { _, _ -> awaitCancellation() }
         yield()
         again.voice.noteFocusLost()
@@ -106,7 +106,7 @@ class VoiceCancellationTest {
 
     @Test fun networkFailureEndsVoiceAndLeavesTextAvailable() = runBlocking {
         val chat = Conversation(this) { Generator { _, _, _ -> "Answer" } }
-        chat.enable("1234567890")
+        chat.connect()
         val failing = object : Audio() {
             override suspend fun transcribe(audio: ShortArray): String =
                 throw IOException("offline")
@@ -123,7 +123,7 @@ class VoiceCancellationTest {
     @Test fun delayedSynthesisAfterInterruptDoesNotPlayAndKeepsTimestampsContentFree() = runBlocking {
         withTimeout(2000) {
             val chat = Conversation(this) { Generator { _, _, _ -> "PRIVATE-ANSWER" } }
-            chat.enable("1234567890")
+        chat.connect()
             var late: Continuation<ByteArray>? = null
             val delayed = object : Audio() {
                 override suspend fun transcribe(audio: ShortArray) = "PRIVATE-QUESTION"

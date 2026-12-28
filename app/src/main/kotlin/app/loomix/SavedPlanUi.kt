@@ -219,7 +219,7 @@ internal class SavedPlanSession(
     fun beginDelete() {
         if (!canEdit) return
         phase = SavedPlanPhase.ConfirmDelete
-        message = "Delete this saved plan? The topic note stays."
+        message = "Delete this saved plan?"
     }
 
     fun cancelDelete() {
@@ -460,7 +460,7 @@ internal fun SavedPlanPanel(
                     }
                 }
                 if (ContextAssembler.route(state) == RequestRoute.Off) {
-                    Action("Set up replies", Modifier.fillMaxWidth(), onClick = setup)
+                    Label("Connect Sarvam to ask about this step.", color = Soft)
                 } else Action("Ask about this step", Modifier.fillMaxWidth(), enabled = editable && !dirty) {
                     session.beginAsk()
                     refresh()
@@ -479,7 +479,7 @@ internal fun SavedPlanPanel(
             }
         }
         if (phase == SavedPlanPhase.ConfirmDelete) {
-            Label("Delete this saved plan? The topic note stays.", color = Apricot, size = size)
+            Label("Delete this saved plan?", color = Apricot, size = size)
             Action("Confirm delete", Modifier.fillMaxWidth(), primary = true) {
                 session.confirmDelete()
                 refresh()

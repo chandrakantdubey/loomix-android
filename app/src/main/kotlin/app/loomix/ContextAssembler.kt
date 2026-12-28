@@ -3,9 +3,8 @@ package app.loomix
 internal const val REQUEST_CHAR_LIMIT = 1200
 internal const val HISTORY_LIMIT = 3
 internal const val CLOUD_OUTPUT_TOKENS = 512
-internal const val LOCAL_OUTPUT_TOKENS = 192
 
-enum class RequestRoute { Off, Local, Gateway, Direct }
+enum class RequestRoute { Off, Direct }
 
 data class OmittedField(val field: String, val reason: String)
 
@@ -44,7 +43,6 @@ data class RequestSnapshot(
     fun userFields(): List<String> = buildList {
         add(name)
         style?.let(::add)
-        note?.let(::add)
         excerpt?.let(::add)
         history.forEach {
             add(it.question)
@@ -55,40 +53,25 @@ data class RequestSnapshot(
 
     fun inspectLines(): List<String> = buildList {
         add("Companion · ${name.ifEmpty { "Unnamed" }}")
-        style?.let { add("Reply style · $it") }
-        add("Note · " + (note ?: "Excluded"))
         excerpt?.let { add(it) } ?: add("Plan · Not shared")
-        if (resumed) add("One selected exchange · next message only")
         history.forEach {
             add(it.question)
             add(it.reply)
         }
         add("Message · ${original.ifBlank { "No draft" }}")
-        if (retryWithoutHistory) add("Retry · History omitted")
         add("Reply budget · $outputTokens tokens")
         omitted.forEach { add("Omitted · ${it.field}: ${it.reason}") }
     }
 }
 
 internal object ContextAssembler {
-    fun route(state: ConversationState): RequestRoute = when {
-        state.local != null -> RequestRoute.Local
-        state.direct -> RequestRoute.Direct
-        state.assisted -> RequestRoute.Gateway
-        else -> RequestRoute.Off
-    }
+    fun route(state: ConversationState): RequestRoute =
+        if (state.direct) RequestRoute.Direct else RequestRoute.Off
 
-    fun allowsNetwork(state: ConversationState) = state.local == null && state.assisted
+    fun allowsNetwork(state: ConversationState) = state.direct
 
     fun requireDispatch(state: ConversationState, provider: Generator) {
-        if (state.local != null) {
-            if (provider is Gateway || provider is Sarvam) {
-                throw ReplyFailure("Cloud is off. This request stays on this phone.")
-            }
-            return
-        }
-        if (!state.assisted) throw ReplyFailure("Choose a reply provider.")
-        if (provider is LocalModel) throw ReplyFailure("Choose a reply provider.")
+        if (!state.direct) throw ReplyFailure("Connect Sarvam to send a message.")
     }
 
     fun grantIsLive(state: ConversationState, grant: StepGrant?, now: Long = System.currentTimeMillis()): Boolean {
@@ -96,7 +79,6 @@ internal object ContextAssembler {
         if (!live.confirmed) return false
         if (live.topicId != state.topic.id) return false
         if (route(state) != live.route || live.route == RequestRoute.Off) return false
-        if (!state.topic.valid(now)) return false
         val plan = state.confirmed.topics.firstOrNull { it.id == live.topicId }?.plan
         if (live.planId == DRAFT_PLAN) {
             return live.stepText.isNotBlank()
@@ -114,10 +96,9 @@ internal object ContextAssembler {
         val omitted = mutableListOf<OmittedField>()
         val route = route(state)
         val topic = state.topic
-        omitted += OmittedField("Topic title", "Topic titles stay on this phone.")
-        omitted += OmittedField("Saved plan", "Plans stay local unless you approve one step.")
+        omitted += OmittedField("Saved plan", "Plans stay on this phone unless you approve one step.")
         if (state.draft.isNotBlank() && state.draft.trim() != question) {
-            omitted += OmittedField("Draft", "Unsent drafts stay local.")
+            omitted += OmittedField("Draft", "Unsent drafts stay on this phone.")
         }
         if (state.turns.any { it.workspace != null }) {
             omitted += OmittedField("Workspace cards", "Structured cards stay out of later history.")
@@ -128,45 +109,23 @@ internal object ContextAssembler {
         if (state.turns.any { it.playedUntil in 1 until it.reply.length }) {
             omitted += OmittedField("Unplayed speech", "Only heard text can enter later history.")
         }
-        if (state.recall == null && state.turns.size > state.contextStart + HISTORY_LIMIT) {
+        if (state.turns.size > state.contextStart + HISTORY_LIMIT) {
             omitted += OmittedField("Earlier turns", "Only the last three eligible exchanges leave.")
         }
-        if (state.recall == null && state.contextStart > 0) {
-            omitted += OmittedField("Fenced history", "A topic, provider or sharing change ended earlier context.")
+        if (state.contextStart > 0) {
+            omitted += OmittedField("Fenced history", "A reconnect ended earlier context.")
         }
-        if (state.recall == null && state.archiveTurns.isNotEmpty() && state.contextStart >= state.archiveTurns.size) {
-            omitted += OmittedField("Retained conversation", "Opening a saved thread does not send it.")
+        if (topic.note.isNotBlank()) {
+            omitted += OmittedField("Saved note", "Saved notes stay on this phone.")
         }
 
-        val selection = state.recall
-        val resumed = selection != null && selection.valid(state, now) && !retryWithoutHistory
-        val history = if (selection != null) {
-            omitted += OmittedField("Other exchanges", "Only the reviewed excerpt is selected.")
-            if (resumed) listOf(selection.exchange) else emptyList()
-        } else if (retryWithoutHistory || !topic.valid(now)) {
-            if (!topic.valid(now) && state.turns.isNotEmpty()) {
-                omitted += OmittedField("History", "The note expired, so earlier turns stay out.")
-            }
-            if (retryWithoutHistory && state.turns.isNotEmpty()) {
-                omitted += OmittedField("History", "The local retry omitted earlier turns.")
+        val history = if (retryWithoutHistory) {
+            if (state.turns.isNotEmpty()) {
+                omitted += OmittedField("History", "The retry omitted earlier turns.")
             }
             emptyList()
         } else {
             state.turns.drop(state.contextStart).takeLast(HISTORY_LIMIT).mapNotNull(Turn::forContext)
-        }
-
-        val noteAllowed = topic.note.isNotBlank() && topic.valid(now) &&
-            (route == RequestRoute.Local || state.shareNote)
-        val note = if (noteAllowed) topic.note else null
-        if (topic.note.isNotBlank() && note == null) {
-            omitted += OmittedField(
-                "Saved note",
-                when {
-                    !topic.valid(now) -> "The note expired."
-                    route != RequestRoute.Local && !state.shareNote -> "Cloud requests need a separate share."
-                    else -> "The note is unavailable."
-                },
-            )
         }
 
         val grant = state.stepGrant
@@ -175,19 +134,13 @@ internal object ContextAssembler {
             omitted += OmittedField("Selected step", "The step grant is no longer valid.")
         }
 
-        val style = state.confirmed.topics.firstOrNull { it.id == topic.id }
-            ?.replyStyle?.takeIf { it == topic.replyStyle }?.instruction
         val parts = buildList {
-            if (style != null) add(style)
-            if (note != null) add("Saved note — $note")
             if (excerpt != null) add(excerpt)
             add(question)
         }
         val assembled = parts.joinToString("\n\n")
-        val overflow = if (selection != null && !resumed) {
-            "Review the earlier exchange again before continuing."
-        } else if (assembled.length > REQUEST_CHAR_LIMIT) {
-            "Shorten your message or turn off the saved note."
+        val overflow = if (assembled.length > REQUEST_CHAR_LIMIT) {
+            "Shorten your message."
         } else null
 
         return RequestSnapshot(
@@ -196,14 +149,12 @@ internal object ContextAssembler {
             route = route,
             name = state.name,
             history = history,
-            resumed = resumed,
             question = assembled,
-            style = style,
             original = question,
-            note = note,
+            note = null,
             excerpt = excerpt,
             omitted = omitted.distinct(),
-            outputTokens = if (route == RequestRoute.Local) LOCAL_OUTPUT_TOKENS else CLOUD_OUTPUT_TOKENS,
+            outputTokens = CLOUD_OUTPUT_TOKENS,
             overflow = overflow,
             retryWithoutHistory = retryWithoutHistory,
         )
