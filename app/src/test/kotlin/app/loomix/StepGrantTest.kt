@@ -149,4 +149,27 @@ class StepGrantTest {
         }
         assertEquals("What next?", capture.originals.last())
     }
+
+    @Test fun reviewingASavedStepPreservesTheDraftAndAllowsRemoval() = runBlocking {
+        val capture = Capture()
+        val chat = Conversation(this) { capture }
+        val plan = SavedPlan.create("Talk", listOf("Practise", "Practise"))
+        chat.savePlan(chat.state.value.topic.id, plan)
+        val session = SavedPlanSession.open(chat, chat.state.value)!!
+        assertFalse(session.beginAsk())
+        assertFalse(session.asking)
+        chat.useDirect(capture, tools = true)
+        chat.edit("How much time should I allow?")
+        assertTrue(session.beginAsk())
+        assertTrue(session.confirmAsk())
+        assertEquals("How much time should I allow?", chat.state.value.draft)
+        assertTrue(chat.state.value.inspect().question.contains("Practise"))
+        chat.cancelStepPreview()
+        assertEquals(chat.state.value.draft, chat.state.value.inspect().question)
+        assertTrue(capture.questions.isEmpty())
+        assertTrue(session.beginAsk())
+        session.select(plan.steps.last().id)
+        assertFalse(session.confirmAsk())
+        assertNull(chat.state.value.stepGrant)
+    }
 }

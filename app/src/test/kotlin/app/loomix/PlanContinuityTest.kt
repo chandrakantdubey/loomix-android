@@ -197,4 +197,53 @@ class PlanContinuityTest {
         assertEquals(1, restarted.state.value.profile.topics.size)
         assertEquals("plan-home", restarted.state.value.topic.plan?.id)
     }
+
+    @Test fun homeCompletionAndUndoOnlyChangeTheDisplayedStep() = runBlocking {
+        val store = Store()
+        val chat = chat(this, store)
+        ready(chat)
+        val topic = chat.state.value.topic.id
+        val plan = plan("walk", "Walk", "Pack", "Pack")
+        chat.savePlan(topic, plan)
+        idle(chat)
+        val check = StepCheck(topic, plan.id, plan.steps.first().id, plan.revision)
+        check.copy(step = plan.steps.last().id).apply(chat)
+        assertFalse(chat.state.value.saving)
+        check.apply(chat)
+        check.apply(chat)
+        assertEquals(0, resumePlan(chat.state.value)!!.completed)
+        idle(chat)
+        assertEquals(listOf(true, false), store.stored!!.topic.plan!!.steps.map { it.done })
+        val undo = check.copy(revision = plan.revision + 1)
+        undo.apply(chat, undo = true)
+        idle(chat)
+        assertEquals(plan.steps, store.stored!!.topic.plan!!.steps)
+        assertFalse(undo.available(chat.state.value, undo = true))
+        assertFalse(check.available(chat.state.value, undo = false))
+        assertTrue(chat.state.value.turns.isEmpty())
+    }
+
+    @Test fun failedCheckAndTopicSwitchCannotExposeOrToggleAnotherPlan() = runBlocking {
+        val store = Store()
+        val chat = chat(this, store)
+        ready(chat)
+        val topic = chat.state.value.topic.id
+        val plan = plan("walk", "Walk", "Pack")
+        chat.savePlan(topic, plan)
+        idle(chat)
+        val check = StepCheck(topic, plan.id, plan.steps.single().id, plan.revision)
+        store.failNext = true
+        check.apply(chat)
+        idle(chat)
+        assertTrue(chat.state.value.writeFailed)
+        assertFalse(check.available(chat.state.value, undo = false))
+        assertFalse(resumePlan(chat.state.value)!!.complete)
+        chat.discardWrite()
+        chat.newTopic("Other")
+        assertNull(resumePlan(chat.state.value))
+        assertNull(SavedPlanSession.open(chat, chat.state.value))
+        check.apply(chat)
+        idle(chat)
+        assertEquals(plan, store.stored!!.topics.first { it.id == topic }.plan)
+    }
 }

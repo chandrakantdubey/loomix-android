@@ -1,5 +1,12 @@
 package app.loomix
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +43,7 @@ internal data class ResumePlan(
 
 internal fun resumePlan(state: ConversationState): ResumePlan? {
     val topic = state.confirmed.topic
+    if (topic.id != state.topic.id) return null
     val plan = topic.plan ?: return null
     return ResumePlan(
         topicId = topic.id,
@@ -100,6 +108,11 @@ internal class SavedPlanSession(
             message = "Save text edits before asking about a step."
             return false
         }
+        if (!bound()) return false
+        if (ContextAssembler.route(chat.state.value) == RequestRoute.Off) {
+            message = "Choose a reply provider before asking about this step."
+            return false
+        }
         val step = steps.firstOrNull { it.id == selectedId } ?: return false
         if (step.text.isBlank()) return false
         chat.previewStep(planId, revision, step.id, step.text, steps.count { it.done }, steps.size)
@@ -118,7 +131,8 @@ internal class SavedPlanSession(
         if (!asking) return false
         val step = steps.firstOrNull { it.id == selectedId }
         val grant = chat.state.value.stepGrant
-        if (step == null || grant == null || grant.stepText != step.text || grant.revision != revision) {
+        if (step == null || grant == null || grant.stepText != step.text || grant.revision != revision ||
+            grant.planId != planId || grant.stepId != step.id || grant.topicId != topicId || !bound()) {
             chat.cancelStepPreview()
             asking = false
             message = "The selected step changed. Review it again before sending."
@@ -127,7 +141,7 @@ internal class SavedPlanSession(
         val ok = chat.confirmStepGrant()
         asking = false
         if (ok) {
-            chat.edit("Make this step easier")
+            if (chat.state.value.draft.isBlank()) chat.edit("Make this step easier")
             message = "The next send includes only this step. Review the draft before sending."
         }
         return ok
@@ -271,6 +285,9 @@ internal class SavedPlanSession(
                 revision = confirmed.revision
                 title = confirmed.title
                 steps = confirmed.steps
+                if (steps.none { it.id == selectedId && !it.done }) {
+                    selectedId = (nextStep ?: steps.first()).id
+                }
                 drafts = confirmed.steps.associate { it.id to it.text }.toMutableMap()
                 dirty = false
                 message = if (state.planStatus == PlanStatus.Saved) "Saved on this phone." else message
@@ -317,6 +334,7 @@ internal class SavedPlanSession(
 
     companion object {
         fun open(chat: Conversation, state: ConversationState): SavedPlanSession? {
+            if (state.topic.id != state.confirmed.active) return null
             val plan = state.confirmed.topic.plan ?: return null
             return SavedPlanSession(
                 chat, state.confirmed.topic.id, plan.id, plan.revision, plan.title, plan.steps,
@@ -330,6 +348,7 @@ internal fun SavedPlanPanel(
     state: ConversationState,
     session: SavedPlanSession,
     reminder: StepTarget?,
+    setup: () -> Unit,
     close: () -> Unit,
 ) {
     var title by remember(session) { mutableStateOf(session.title) }
@@ -358,29 +377,47 @@ internal fun SavedPlanPanel(
     val size = if (state.preferences.largerText) 21 else 16
     val editable = canEditNow && state.topic.id == session.topicId
     val done = steps.count { it.done }
+    var editing by remember(session) { mutableStateOf(false) }
     Panel(title.ifBlank { "Saved plan" }, close) {
-        Label("$done of ${steps.size} done", color = Mint, size = size)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label(if (done == steps.size) "Plan complete" else "$done of ${steps.size} done",
+                Modifier.weight(1f), color = Mint, size = size)
+            if (editable && !asking && !dirty) {
+                Action(if (editing) "View plan" else "Edit plan") { editing = !editing }
+            }
+        }
+        PlanProgress(done, steps.size)
         reminder?.resolve(state.confirmed)?.let { Label("Reminder · ${it.text}", color = Mint, bold = true, size = size) }
-        session.nextStep?.let { Label("Next: ${it.text}", size = size) }
-            ?: Label("Every step is done.", color = Mint, size = size)
-        Field(title, {
-            session.editTitle(it)
-            refresh()
-        }, "Plan title", maxLines = 1, readOnly = !editable)
+        if (editing) {
+            Field(title, {
+                session.editTitle(it)
+                refresh()
+            }, "Plan title", maxLines = 1, readOnly = !editable)
+        }
         steps.forEachIndexed { index, step ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            val selected = selectedId == step.id && !editing
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(if (selected) Mint.copy(alpha = .08f) else androidx.compose.ui.graphics.Color.Transparent),
+                verticalAlignment = Alignment.CenterVertically) {
                 Action(
                     if (step.done) "✓" else (index + 1).toString(),
                     Modifier.semantics {
                         contentDescription = if (step.done) "Mark step ${index + 1} not done" else "Mark step ${index + 1} done"
                     },
-                    enabled = editable && !dirty,
+                    enabled = editable && !dirty && !asking,
                 ) {
                     session.toggle(step.id)
                     refresh()
                 }
                 Spacer(Modifier.width(8.dp))
-                Field(session.draftText(step.id), {
+                if (!editing) {
+                    Label(step.text, Modifier.weight(1f).heightIn(min = 48.dp)
+                        .clickable(enabled = editable && !asking, role = Role.Button, onClickLabel = "Select step") {
+                            session.select(step.id)
+                            refresh()
+                        }.padding(horizontal = 8.dp, vertical = 12.dp),
+                        color = if (selected) Mint else if (step.done) Soft else Bright, size = size, bold = selected)
+                } else Field(session.draftText(step.id), {
                     session.select(step.id)
                     session.editStep(step.id, it)
                     refresh()
@@ -391,25 +428,26 @@ internal fun SavedPlanPanel(
             }
         }
         if (phase == SavedPlanPhase.Editing) {
-            Action("Add step", Modifier.fillMaxWidth(), enabled = editable && steps.size < SavedPlan.MAX_STEPS) {
-                session.addStep()
-                refresh()
-            }
-            if (steps.size > SavedPlan.MIN_STEPS) {
-                Action("Remove last step", Modifier.fillMaxWidth(), enabled = editable) {
-                    session.removeStep(steps.last().id)
+            if (editing) {
+                Action("Add step", Modifier.fillMaxWidth(), enabled = editable && steps.size < SavedPlan.MAX_STEPS) {
+                    session.addStep()
                     refresh()
                 }
-            }
-            Action("Save changes", Modifier.fillMaxWidth(), primary = true, enabled = editable && dirty) {
-                session.saveEdits()
-                refresh()
-            }
-            Action("Delete plan", Modifier.fillMaxWidth(), enabled = editable) {
-                session.beginDelete()
-                refresh()
-            }
-            if (!asking) {
+                if (steps.size > SavedPlan.MIN_STEPS) {
+                    Action("Remove last step", Modifier.fillMaxWidth(), enabled = editable) {
+                        session.removeStep(steps.last().id)
+                        refresh()
+                    }
+                }
+                Action("Save changes", Modifier.fillMaxWidth(), primary = true, enabled = editable && dirty) {
+                    session.saveEdits()
+                    refresh()
+                }
+                Action("Delete plan", Modifier.fillMaxWidth(), enabled = editable) {
+                    session.beginDelete()
+                    refresh()
+                }
+            } else if (!asking) {
                 val step = steps.firstOrNull { it.id == selectedId && !it.done }
                 if (step != null && editable && !dirty && !state.saving) {
                     val target = StepTarget(session.topicId, session.planId, step.id)
@@ -421,17 +459,18 @@ internal fun SavedPlanPanel(
                         if (show) CheckInPanel(target, step.text)
                     }
                 }
-                Action("Ask about this step", Modifier.fillMaxWidth(), enabled = editable && !dirty) {
+                if (ContextAssembler.route(state) == RequestRoute.Off) {
+                    Action("Set up replies", Modifier.fillMaxWidth(), onClick = setup)
+                } else Action("Ask about this step", Modifier.fillMaxWidth(), enabled = editable && !dirty) {
                     session.beginAsk()
                     refresh()
                 }
             } else {
                 val step = steps.firstOrNull { it.id == selectedId }
-                Label("This send will include only the selected step and progress.", color = Soft, size = size)
+                Label("Add this step and progress to your next message? The rest of the plan stays on this phone.", color = Soft, size = size)
                 Label("Selected step — ${step?.text.orEmpty()}\nProgress — $done of ${steps.size} done", size = size)
                 Action("Include this step", Modifier.fillMaxWidth(), primary = true) {
-                    session.confirmAsk()
-                    refresh()
+                    if (session.confirmAsk()) close() else refresh()
                 }
                 Action("Cancel step request", Modifier.fillMaxWidth()) {
                     session.cancelAsk()

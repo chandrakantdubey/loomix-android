@@ -30,7 +30,9 @@ Choose **Memory → Reply style** to ask for brief answers, concrete examples or
 
 You can correct a note, set it to expire after seven days, or forget it. Loomix encrypts your companion’s name, topics, saved notes and confirmed plans on the device. Drafts and unsaved checklist edits last only for the current session.
 
-Choose **Save plan on device** to preview and confirm one plan per topic. You can also create a blank plan from **Workspace**. When you return, **Resume** opens the saved plan for the active topic, including after the app restarts. You can edit, check off, or delete that plan.
+Choose **Save plan on device** to keep one plan per topic. You can also start from **Workspace → Write my own plan**. When you return, the home screen shows the next unfinished step. Tap **Done** to check it off. **Undo** stays available for five seconds.
+
+Tap the plan title to open the checklist. Tap a step’s number to change its completion status or its text to select it for a question or reminder. **Edit plan** lets you change the wording, add steps or delete the plan. You can remove a selected step from your next message without losing your draft.
 
 Conversation history lasts for the session by default. **Save conversations across topics** keeps the current conversation and future turns in an encrypted archive on this phone. Opening a saved conversation does not share it with a provider. Choose **Keep next turn out of history** before speaking or typing to exclude that exchange from the archive, exports and follow-up requests. Your selected provider still receives that request.
 

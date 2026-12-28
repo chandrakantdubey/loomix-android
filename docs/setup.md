@@ -84,7 +84,7 @@ Sarvam 105B can answer directly or request one action.
 
 For a numbered list, open **Review plan** and add a title before saving. Each topic holds one saved plan. Open it again from **Workspace → Open saved plan** or the home screen.
 
-To request a change, select an existing step, tap **Ask about this step → Include this step** and ask for a rewrite. If the model suggests one, open **Review change**. Check the original and proposed wording before choosing **Apply change** or **Decline**. **Undo change** restores the original wording while the same revision and reply are current.
+To request a change, tap the text of an existing step, choose **Ask about this step → Include this step** and ask for a rewrite. Your existing draft stays intact. **Remove** detaches the step before sending. If the model suggests one, open **Review change**. Check the original and proposed wording before choosing **Apply change** or **Decline**. **Undo change** restores the original wording while the same revision and reply are current.
 
 Tool selection varies with the request. A suggested edit needs your approval and a successful save. An ordinary text reply can also contain arithmetic, lists or translated text. With tools enabled, the first response waits for the model’s tool decision before displaying or speaking any text. This can delay ordinary answers. Calculations and checklists go back to 105B for a streamed follow-up. The translation itself becomes the reply. Extra requests can incur [charges](https://www.sarvam.ai/api-pricing). Translation uses `sarvam-translate:v1` in formal mode with up to 1,000 characters. Only English to Hindi has been checked live. The USB gateway and on-device models do not use these tools.
 

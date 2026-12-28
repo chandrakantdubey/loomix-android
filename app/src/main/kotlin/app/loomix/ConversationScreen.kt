@@ -118,9 +118,10 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                     voice.playbackOnly || (voice.active && !expanded && !hasWork) -> .56f
                     engaged && (expanded || hasWork) -> .36f
                     engaged -> .43f
-                    else -> .59f
+                    resumePlan(state) != null -> .54f
+                    else -> .58f
                 }
-                val stage by animateDpAsState(maxHeight * fraction, tween(320), label = "Character height")
+                val stage by animateDpAsState(maxHeight * fraction, tween(if (state.preferences.still) 0 else 320), label = "Character height")
                 val reserve = if (panel != null) 100.dp else 156.dp
                 val height = minOf(stage, (maxHeight - reserve).coerceAtLeast(0.dp))
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -151,15 +152,22 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                                     when {
                                         engaged -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                            resumePlan(state)?.let { resume ->
-                                                Action(resume.label, Modifier.fillMaxWidth(), primary = true) { open(PanelType.SavedPlan) }
+                                            if (!voice.active && !compact && !expanded && !state.pending) {
+                                                resumePlan(state)?.let { resume ->
+                                                    Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) {
+                                                        open(PanelType.SavedPlan)
+                                                    }, verticalAlignment = Alignment.CenterVertically) {
+                                                        Label(resume.label, Modifier.weight(1f, fill = false), Mint, size = 14, lines = 1)
+                                                        Glyph(Icons.AutoMirrored.Rounded.ArrowForward, Mint, Modifier.padding(start = 8.dp))
+                                                    }
+                                                }
                                             }
                                             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                                                 ConversationFeed(state, voice, expanded, { expanded = !expanded },
                                                     { open(PanelType.Reply) }, { open(PanelType.Listen) }, conversation::updatePlan)
                                             }
                                         }
-                                        !compact -> Greeting(state, ::open)
+                                        !compact || resumePlan(state) != null -> Greeting(state, conversation, ::open)
                                     }
                                 }
                                 state.error?.let {
@@ -186,6 +194,12 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                                     }
                                 } else if (!state.pending) {
                                     CompanionActions(conversation.access?.debug == true, compact || engaged, ::open)
+                                }
+                                state.stepGrant?.takeIf { it.confirmed }?.let { grant ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Label("Next message · ${grant.stepText}", Modifier.weight(1f), Mint, size = 14, lines = 1)
+                                        Action("Remove", onClick = conversation::cancelStepPreview)
+                                    }
                                 }
                                 Composer(state, conversation, { open(PanelType.Cloud) }) {
                                     focus.clearFocus()
@@ -291,24 +305,33 @@ private fun RowScope.Shortcut(title: String, icon: ImageVector, compact: Boolean
 }
 
 @Composable
-private fun Greeting(state: ConversationState, open: (PanelType) -> Unit) {
+private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelType) -> Unit) {
     val offerName = state.name.isBlank() && !state.preferences.skipNaming
     val resume = resumePlan(state)
     val note = state.topic.note.isNotBlank() && state.topic.valid(System.currentTimeMillis())
     Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         if (resume != null) {
-            Action(resume.label, icon = Icons.Rounded.PlayArrow, primary = true) { open(PanelType.SavedPlan) }
-            resume.nextStep?.let { Label("Next: $it", color = Soft, size = 15, center = true) }
-                ?: Label("Every step is done.", color = Mint, size = 15, center = true)
+            PlanFocus(state, chat) { open(PanelType.SavedPlan) }
         }
         if (note) {
-            Action("Resume from your note", icon = Icons.Rounded.PlayArrow, primary = resume == null) { open(PanelType.Resume) }
-            Action("Something else") { open(PanelType.Topics) }
+            Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { open(PanelType.Resume) },
+                verticalAlignment = Alignment.CenterVertically) {
+                Label("Resume from your note", color = Mint, size = 16)
+                Glyph(Icons.AutoMirrored.Rounded.ArrowForward, Mint, Modifier.padding(start = 8.dp))
+            }
+            if (resume == null) Action("Something else") { open(PanelType.Topics) }
         } else if (resume == null) {
-            Label(if (offerName) "What will you call me?" else "What’s on your mind?",
-                size = 24, bold = true, center = true)
+            if (offerName) {
+                Label("I’m your AI companion.", color = Soft, size = 16, center = true)
+                Label("What will you call me?", size = 24, bold = true, center = true)
+                Rename("Choose a name") { open(PanelType.Name) }
+            } else {
+                Label("What’s on your mind?", size = 24, bold = true, center = true)
+                if (!state.assisted && state.local == null) {
+                    Label("You can start a plan in Workspace.", color = Soft, size = 15, center = true)
+                }
+            }
         }
-        if (offerName) Rename("") { open(PanelType.Name) }
     }
 }
 
@@ -319,7 +342,7 @@ private fun Composer(
     Field(state.draft, conversation::edit, "Write a message", readOnly = state.pending) {
         when {
             state.pending -> Action("Stop", onClick = conversation::stop)
-            !state.assisted && state.local == null -> Action("Set up", primary = true, onClick = setup)
+            !state.assisted && state.local == null -> Action("Set up", onClick = setup)
             else -> {
                 val enabled = state.draft.isNotBlank()
                 Box(Modifier.size(48.dp).clip(CircleShape).background(if (enabled) Mint else Line)

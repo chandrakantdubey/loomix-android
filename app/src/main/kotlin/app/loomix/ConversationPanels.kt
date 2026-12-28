@@ -20,16 +20,16 @@ internal fun ConversationPanel(
                     open(PanelType.Reply)
                 }
             }
-            if (state.confirmed.topic.plan != null) {
+            if (resumePlan(state) != null) {
                 Action("Open saved plan", Modifier.fillMaxWidth(), primary = true) { open(PanelType.SavedPlan) }
             }
-            Action("Create a plan", Modifier.fillMaxWidth()) { open(PanelType.CreatePlan) }
-            Action("Make a plan", Modifier.fillMaxWidth()) { open(PanelType.Plan) }
+            Action("Write my own plan", Modifier.fillMaxWidth()) { open(PanelType.CreatePlan) }
+            Action("Ask for a plan", Modifier.fillMaxWidth()) { open(PanelType.Plan) }
             Action("Compare options", Modifier.fillMaxWidth()) { open(PanelType.Compare) }
-            Label("Create a plan stays on this phone. Make a plan drafts a request you can send.", color = Soft)
+            Label("Your own plan stays on this phone. You can review a request before sending it.", color = Soft)
         }
         PanelType.SavedPlan -> {
-            val session = remember(state.confirmed.topic.id, state.confirmed.topic.plan?.id, reminder) {
+            val session = remember(state.topic.id, state.confirmed.topic.id, state.confirmed.topic.plan?.id, reminder) {
                 SavedPlanSession.open(conversation, state)?.apply { reminder?.let { select(it.step) } }
             }
             if (session == null) {
@@ -37,7 +37,7 @@ internal fun ConversationPanel(
                     Label("This topic has no saved plan.")
                     Action("Close", onClick = close)
                 }
-            } else SavedPlanPanel(state, session, reminder, close)
+            } else SavedPlanPanel(state, session, reminder, { open(PanelType.Cloud) }, close)
         }
         PanelType.CreatePlan -> {
             val session = remember(state.topic.id) {
@@ -49,7 +49,7 @@ internal fun ConversationPanel(
                 )
             }
             DisposableEffect(session) { onDispose { session.close() } }
-            Panel("Create a plan", close) {
+            Panel("Write my own plan", close) {
                 Label("This checklist stays on this phone. It does not send a message.", color = Soft)
                 PlanEditor(state, session, cardTurn = null)
             }
@@ -206,7 +206,7 @@ internal fun ConversationPanel(
         }
         PanelType.Plan, PanelType.Compare -> {
             val plan = panel == PanelType.Plan
-            Panel(if (plan) "Make a plan" else "Compare options", close) {
+            Panel(if (plan) "Ask for a plan" else "Compare options", close) {
                 var topic by remember { mutableStateOf("") }
                 var details by remember { mutableStateOf("") }
                 Field(topic, { topic = it }, if (plan) "What’s the goal?" else "Which options are you considering?")
