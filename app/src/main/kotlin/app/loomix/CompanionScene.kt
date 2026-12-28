@@ -19,6 +19,7 @@ internal data class SceneInput(
     val still: Boolean = false,
     val detail: Detail = Detail.Auto,
     val spread: Float = 0f,
+    val tracking: Boolean = false,
 )
 
 internal data class Camera(val yaw: Float = 0f, val pitch: Float = 0f, val zoom: Float = 1f) {
@@ -36,10 +37,16 @@ internal data class Pose(
     val eyeX: Float, val eyeY: Float, val breath: Float,
     val light: Float, val assembly: Float, val time: Float,
     val spread: Float = 0f,
+    val forward: Float = 0f,
 )
 
 // Only the renderer advances this clock. No messages or credentials cross the scene boundary.
 internal class CompanionScene {
+    private fun pulse(age: Float, peak: Float, halfWidth: Float): Float {
+        val u = (1f - abs(age - peak) / halfWidth).coerceIn(0f, 1f)
+        return u * u * (3f - 2f * u)
+    }
+
     private var lastMs = -1L
     private var assembled = false
     private var startMs = -1L
@@ -48,12 +55,23 @@ internal class CompanionScene {
     private var yaw = 0f
     private var pitch = 0f
     private var roll = 0f
+    private var forward = 0f
     private var voiceLevel = 0f
     private var spread = 0f
     private var eyeLift = 0f
     private var eyeX = 0f
     private var eyeY = 0f
     private var light = 0f
+
+    private var gesture = Gesture.None
+    private var gestureStart = 0L
+    private var hearingStart = 0L
+    private var emphasis = 0f
+
+    fun react(action: Gesture, now: Long) {
+        gesture = action
+        gestureStart = now
+    }
 
     fun frame(now: Long, input: SceneInput, lookX: Float = 0f, lookY: Float = 0f): Pose {
         if (startMs < 0) startMs = now
@@ -67,12 +85,23 @@ internal class CompanionScene {
             spread = 0f
             interruptedUntil = now + 320
         }
+        if (input.attention == Attention.Listening && lastInput.attention != Attention.Listening) {
+            hearingStart = now
+        }
+        val changed = lastInput.attention != input.attention
+        val showingReply = gesture == Gesture.Present && lastInput.attention == Attention.Thinking &&
+            input.attention == Attention.Idle
+        if (input.still || input.tracking || (changed && !showingReply)) {
+            gesture = Gesture.None
+            emphasis = 0f
+        }
         lastInput = input
         if (input.still || elapsed >= 1150L || input.attention != Attention.Idle ||
             lookX != 0f || lookY != 0f) assembled = true
         if (input.still) {
             voiceLevel = 0f
             spread = 0f
+            forward = 0f
             return Pose(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, .25f, 1f, 0f)
         }
         val listening = input.attention == Attention.Listening
@@ -81,14 +110,30 @@ internal class CompanionScene {
         val k = 1f - exp(-dt * 6f)
         val gaze = 1f - exp(-dt * 17f)
         val idle = if (engaged) .2f else 1f
-        val nod = if (listening) .036f * sin(t * 4f) else 0f
+        val age = (now - gestureStart) * .001f
+        val hearing = (now - hearingStart) * .001f
+        val celebrate = gesture == Gesture.Celebrate
+        val nod = when {
+            listening -> .075f * pulse(hearing, .55f, .39f)
+            speaking -> .065f * emphasis
+            celebrate -> .20f * pulse(age, .24f, .24f) + .15f * pulse(age, .65f, .20f)
+            gesture == Gesture.Nod -> .21f * pulse(age, .24f, .24f)
+            else -> 0f
+        }
+        val lift = if (celebrate) pulse(age, .52f, .52f) else 0f
+        val hesitation = if (gesture == Gesture.Reconsider) pulse(age, .46f, .46f) else 0f
+        val present = if (gesture == Gesture.Present) pulse(age, .42f, .42f) else 0f
         val gazeX = when {
+            input.tracking -> lookX
+            present > 0f -> .32f * present
             thinking -> -.5f
             input.workspace -> .23f
             else -> lookX + .18f * sin(t * 1.3f) * idle
         }
         val gazeY = when {
+            input.tracking -> lookY
             input.workspace -> -.75f
+            present > 0f -> -.82f * present
             thinking -> .42f
             else -> lookY
         }
@@ -96,24 +141,31 @@ internal class CompanionScene {
         eyeY += (gazeY.coerceIn(-1f, 1f) - eyeY) * gaze
         yaw += (-eyeX * .23f + idle * sin(t * .87f) * .074f - yaw) * k
         pitch += (-.028f - eyeY * .20f + nod + .018f * sin(t * 1.5f) - pitch) * k
-        roll += ((if (thinking) .095f else .024f * sin(t * .9f)) - roll) * k
+        forward += ((if (listening) 1f else 0f) - forward) * k
+        val lean = when {
+            thinking -> .095f
+            listening -> -.05f
+            else -> .024f * sin(t * .9f) - hesitation * .11f + lift * .055f
+        }
+        roll += (lean - roll) * k
         val target = if (speaking) input.amplitude.coerceIn(0f, 1f) * .68f else 0f
         voiceLevel += (target - voiceLevel) * (1f - exp(-dt * if (target > voiceLevel) 34f else 19f))
+        emphasis += (voiceLevel - emphasis) * (1f - exp(-dt * 9f))
         val shape = if (speaking) input.spread.coerceIn(-1f, 1f) else 0f
         spread += (shape - spread) * (1f - exp(-dt * 23f))
-        eyeLift += ((if (thinking || listening) .55f else .11f + voiceLevel * .38f) - eyeLift) * k
+        eyeLift += ((if (thinking || listening) .55f else .11f + voiceLevel * .38f + lift * .72f + hesitation * .4f) - eyeLift) * k
         light += ((when {
             listening -> .9f
             thinking -> .65f + .22f * sin(t * 5)
             speaking -> .42f + voiceLevel
-            else -> .22f
+            else -> .22f + lift * .72f
         }) - light) * k
         val clock = t % 12.8f
         val blink = (1f - minOf(abs(clock - 2.8f), abs(clock - 7.65f),
             abs(clock - 11.1f)) * 8.7f).coerceAtLeast(0f)
         val assembly = if (assembled) 1f else elapsed / 1150f
         return Pose(yaw, pitch, roll, blink, voiceLevel, eyeLift, eyeX, eyeY,
-            .032f * sin(t * 1.65f), light, assembly, t, spread)
+            .032f * sin(t * 1.65f), light, assembly, t, spread, forward)
     }
 }
 

@@ -2,7 +2,7 @@
 
 Loomix is an AI companion for Android. Give it a name, talk through an idea, and choose what it should remember when you come back.
 
-Your companion stays in view above the conversation. Drag across the portrait and it follows your finger. Tap for a nod. It leans in as you speak and moves its mouth with the audio of its reply.
+Your companion stays in view above the conversation. Drag across the portrait and its eyes follow your finger before its head turns. Tap for a nod. It leans in as you speak, moves its jaw with the sound of its reply and glances down at the workspace. When you finish the last step of a saved plan, watch for a double nod.
 
 ## Turn an idea into a plan
 
