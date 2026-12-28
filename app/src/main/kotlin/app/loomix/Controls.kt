@@ -116,7 +116,8 @@ internal fun Field(
         readOnly = readOnly, singleLine = maxLines == 1, maxLines = maxLines,
         textStyle = TextStyle(fontSize = 17.sp, color = Bright, lineHeight = 23.sp),
         cursorBrush = SolidColor(Mint),
-        keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+        keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false,
+            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None)
             else KeyboardOptions.Default,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         decorationBox = { inner ->

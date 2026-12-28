@@ -1,5 +1,6 @@
 package app.loomix
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -14,20 +15,7 @@ internal fun ConversationPanel(
     reminder: StepTarget?, startVoice: () -> Unit, open: (PanelType) -> Unit, close: () -> Unit,
 ) {
     when (panel) {
-        PanelType.Workspace -> Panel("Workspace", close) {
-            if (state.turns.isNotEmpty()) {
-                Action("Work with the latest reply", Modifier.fillMaxWidth(), enabled = !state.pending) {
-                    open(PanelType.Reply)
-                }
-            }
-            if (resumePlan(state) != null) {
-                Action("Open saved plan", Modifier.fillMaxWidth(), primary = true) { open(PanelType.SavedPlan) }
-            }
-            Action("Write my own plan", Modifier.fillMaxWidth()) { open(PanelType.CreatePlan) }
-            Action("Ask for a plan", Modifier.fillMaxWidth()) { open(PanelType.Plan) }
-            Action("Compare options", Modifier.fillMaxWidth()) { open(PanelType.Compare) }
-            Label("Your own plan stays on this phone.", color = Soft)
-        }
+        PanelType.Workspace -> Panel("Workspace", close) { WorkspaceActions(state, open) }
         PanelType.SavedPlan -> {
             val session = remember(state.topic.id, state.confirmed.topic.id, state.confirmed.topic.plan?.id, reminder) {
                 SavedPlanSession.open(conversation, state)?.apply { reminder?.let { select(it.step) } }
@@ -152,4 +140,20 @@ internal fun ConversationPanel(
             }
         }
     }
+}
+
+@Composable
+internal fun ColumnScope.WorkspaceActions(state: ConversationState, open: (PanelType) -> Unit) {
+    if (state.turns.isNotEmpty()) {
+        Action("Work with the latest reply", Modifier.fillMaxWidth(), enabled = !state.pending) {
+            open(PanelType.Reply)
+        }
+    }
+    if (resumePlan(state) != null) {
+        Action("Open saved plan", Modifier.fillMaxWidth(), primary = true) { open(PanelType.SavedPlan) }
+    }
+    Action("Write my own plan", Modifier.fillMaxWidth()) { open(PanelType.CreatePlan) }
+    Action("Ask for a plan", Modifier.fillMaxWidth()) { open(PanelType.Plan) }
+    Action("Compare options", Modifier.fillMaxWidth()) { open(PanelType.Compare) }
+    Label("Your own plan stays on this phone.", color = Soft)
 }

@@ -69,6 +69,9 @@ internal fun Choices(vararg labels: Pair<String, Boolean>, select: (Int) -> Unit
 @Composable
 internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, open: (PanelType) -> Unit, close: () -> Unit) {
     Panel("Settings", close) {
+        val state = chat.state.collectAsState().value
+        Label("Workspace")
+        WorkspaceActions(state, open)
         Label("Appearance")
         Choices("Hologram" to prefs.portrait, "Illustrated" to !prefs.portrait) {
             chat.configure(prefs.copy(portrait = it == 0))
@@ -101,7 +104,7 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, open: (Pan
         val device = chat.access
         Action(if (device?.available() == true) "Replace Sarvam key" else "Add your Sarvam key") { open(PanelType.Key) }
         if (device?.available() == true) {
-            val tools = chat.state.collectAsState().value.toolsEnabled
+            val tools = state.toolsEnabled
             Action(if (tools) "Turn off tools" else "Enable tools") {
                 chat.direct(tools = !tools)
             }

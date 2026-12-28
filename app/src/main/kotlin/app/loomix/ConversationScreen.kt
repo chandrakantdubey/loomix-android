@@ -95,7 +95,7 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Header(state, { open(PanelType.Name) }, { open(PanelType.Settings) }, { open(PanelType.Key) })
+            Header(state, { open(PanelType.Settings) }, { open(PanelType.Key) })
             if (panel == null && (state.saving || state.privateNext)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
@@ -227,34 +227,19 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
 }
 
 @Composable
-private fun Header(state: ConversationState, name: () -> Unit, settings: () -> Unit, key: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClickLabel = "Name your companion", onClick = name),
-            verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(25.dp)) {
-                val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                rotate(-35f) {
-                    val ring = Size(size.width * .68f, size.height * .68f)
-                    drawArc(Mint, 40f, 280f, false, Offset(0f, size.height * .16f), ring, style = stroke)
-                    drawArc(Lilac, 220f, 280f, false, Offset(size.width * .32f, size.height * .16f), ring, style = stroke)
-                }
-            }
-            Label(state.name.ifBlank { "Loomix" }, Modifier.padding(horizontal = 9.dp), size = 20,
-                bold = true, lines = 1)
-        }
-        Row(Modifier.heightIn(min = 48.dp).clip(CircleShape)
+private fun Header(state: ConversationState, settings: () -> Unit, key: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
             .clickable(enabled = !state.direct, role = Role.Button, onClickLabel = "Add your Sarvam key", onClick = key)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             val color = if (state.direct) Mint else Soft
-            Box(Modifier.size(7.dp).background(color, CircleShape))
+            Box(Modifier.size(8.dp).background(color, CircleShape))
             Label(when {
                 state.toolsEnabled -> "Sarvam + tools"
                 state.direct -> "Sarvam"
                 else -> "Add key"
-            }, Modifier.padding(start = 7.dp), color, size = 14, lines = 1)
+            }, Modifier.padding(start = 8.dp), color, size = 14, lines = 1)
         }
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = settings)
             .semantics { contentDescription = "Settings" }, contentAlignment = Alignment.Center) {
@@ -276,41 +261,29 @@ private fun Rename(name: String, onClick: () -> Unit) {
 
 @Composable
 private fun CompanionActions(voiceAvailable: Boolean, compact: Boolean, open: (PanelType) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (voiceAvailable) {
-            val cyan = Color(0xFF92E6F9)
-            val pulse by rememberInfiniteTransition(label = "Mic halo").animateFloat(
-                .35f, .8f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "Mic halo")
-            Canvas(Modifier.size(if (compact) 54.dp else 86.dp).clip(CircleShape)
-                .clickable(role = Role.Button) { open(PanelType.Voice) }
-                .semantics { contentDescription = "Talk" }) {
-                val radius = size.minDimension / 2
-                drawCircle(Brush.radialGradient(listOf(cyan.copy(alpha = pulse), Color.Transparent)))
-                drawCircle(cyan.copy(alpha = .25f), radius * .87f, style = Stroke(1.dp.toPx()))
-                drawCircle(Brush.linearGradient(listOf(cyan, Mint)), radius * .73f)
-                val unit = size.width / 86
-                val stroke = Stroke(width = 2.4f * unit, cap = StrokeCap.Round)
-                drawRoundRect(Night, center - Offset(5f, 14f) * unit, Size(10f, 19f) * unit,
-                    CornerRadius(5f * unit))
-                drawArc(Night, 0f, 180f, false, center - Offset(10f, 10f) * unit,
-                    Size(20f, 19f) * unit, style = stroke)
-                drawLine(Night, center + Offset(0f, 9f) * unit, center + Offset(0f, 14f) * unit,
-                    stroke.width, StrokeCap.Round)
-            }
-        }
-        Shortcut("Workspace", Icons.Rounded.DateRange, compact) { open(PanelType.Workspace) }
-    }
-}
-
-@Composable
-private fun RowScope.Shortcut(title: String, icon: ImageVector, compact: Boolean, action: () -> Unit) {
-    Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(20.dp))
-        .clickable(role = Role.Button, onClick = action)
-        .semantics { if (compact) contentDescription = title }.padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.Center,
+    if (!voiceAvailable) return
+    val cyan = Color(0xFF92E6F9)
+    val pulse by rememberInfiniteTransition(label = "Mic halo").animateFloat(
+        .3f, .75f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "Mic halo")
+    Column(Modifier.fillMaxWidth().padding(vertical = if (compact) 0.dp else 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Glyph(icon, Bright, Modifier.size(24.dp))
-        if (!compact) Label(title, Modifier.padding(top = 4.dp), Soft, size = 14, center = true, lines = 2)
+        Canvas(Modifier.size(if (compact) 60.dp else 96.dp).clip(CircleShape)
+            .clickable(role = Role.Button) { open(PanelType.Voice) }
+            .semantics { contentDescription = "Talk" }) {
+            val radius = size.minDimension / 2
+            drawCircle(Brush.radialGradient(listOf(cyan.copy(alpha = pulse), Color.Transparent)))
+            drawCircle(cyan.copy(alpha = .28f), radius * .88f, style = Stroke(1.dp.toPx()))
+            drawCircle(Brush.linearGradient(listOf(cyan, Mint)), radius * .72f)
+            val unit = size.width / 86
+            val stroke = Stroke(width = 2.4f * unit, cap = StrokeCap.Round)
+            drawRoundRect(Night, center - Offset(5f, 14f) * unit, Size(10f, 19f) * unit,
+                CornerRadius(5f * unit))
+            drawArc(Night, 0f, 180f, false, center - Offset(10f, 10f) * unit,
+                Size(20f, 19f) * unit, style = stroke)
+            drawLine(Night, center + Offset(0f, 9f) * unit, center + Offset(0f, 14f) * unit,
+                stroke.width, StrokeCap.Round)
+        }
+        if (!compact) Label("Tap to talk", Modifier.padding(top = 6.dp), Soft, size = 13, center = true)
     }
 }
 
@@ -332,6 +305,11 @@ private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelT
                 Rename("Choose a name") { open(PanelType.Name) }
             }
         } else {
+            if (state.name.isNotBlank()) {
+                Label(state.name, Modifier.clip(CircleShape).clickable(role = Role.Button,
+                    onClickLabel = "Rename your companion") { open(PanelType.Name) }.padding(horizontal = 14.dp, vertical = 6.dp),
+                    Mint, size = 15, center = true, lines = 1)
+            }
             Label("What’s on your mind?", size = 24, bold = true, center = true)
             if (state.direct) {
                 Label("Tap the microphone and just talk, or rehearse something.", Modifier.padding(top = 4.dp),
