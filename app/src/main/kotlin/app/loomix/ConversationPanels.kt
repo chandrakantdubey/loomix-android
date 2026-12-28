@@ -62,7 +62,7 @@ internal fun ConversationPanel(
             Label("Speak over a reply to interrupt. Mute pauses the microphone. Leaving the app ends the session.", color = Soft)
             state.rehearsal?.let { Label("Rehearsing · $it. Say hello and your companion starts. Tap End for coaching.", color = Mint) }
             if (state.direct) {
-                Label("Your companion’s name and up to three recent exchanges go with each message.", color = Soft)
+                Label("Your companion’s name and up to ${if (state.rehearsal != null) "twelve" else "three"} recent exchanges go with each message.", color = Soft)
                 if (state.toolsEnabled) Label("Tools are on. An excerpt of your transcript may go to Sarvam Translate.", color = Mint)
                 Action("Start talking", Modifier.fillMaxWidth(), primary = true, onClick = startVoice)
             } else {
@@ -92,9 +92,11 @@ internal fun ConversationPanel(
                 Label("${record.title} · $whenText", bold = true)
                 Label(buildList {
                     add("${record.seconds / 60} min")
-                    add("${record.answers} answers")
-                    if (record.wpm > 0) add("${record.wpm} words per minute")
-                    add("${record.fillers} fillers")
+                    if (record.answers > 0) {
+                        add("${record.answers} spoken answers")
+                        if (record.wpm > 0) add("${record.wpm} words per minute")
+                        add("${record.fillers} fillers")
+                    } else add("typed")
                 }.joinToString(" · "), color = Mint, size = 14)
                 if (record.coaching.isNotBlank()) Label(record.coaching, color = Soft, size = 15, lines = 6)
                 Action("Try again", Modifier.fillMaxWidth(), enabled = state.direct) {

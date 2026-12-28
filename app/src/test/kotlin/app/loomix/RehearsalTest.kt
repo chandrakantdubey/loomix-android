@@ -64,6 +64,7 @@ class RehearsalTest {
 
     @Test fun coachBriefIncludesMeasuredNumbersOnlyWhenPresent() {
         assertFalse(coachBrief(null).contains("Measured"))
+        assertTrue(coachBrief(null).contains("do not comment on pace"))
         assertTrue(coachBrief("about 140 words per minute").contains("about 140 words per minute"))
     }
 }

@@ -80,7 +80,8 @@ internal fun difficultyLine(level: String) = when (level) {
 internal fun coachBrief(stats: String?, previous: RehearsalRecord? = null) =
     "The rehearsal is over. Step out of any role and coach the user. In four short spoken sentences: what worked, " +
         "the first thing to fix, one phrase to try next time, and a comment on pace and filler words if numbers are given." +
-        (stats?.let { " Measured by speech recognition: $it." } ?: "") +
+        (stats?.let { " Measured by speech recognition: $it." }
+            ?: " No speech was measured, so do not comment on pace or filler words.") +
         (previous?.takeIf { it.wpm > 0 || it.fillers > 0 }?.let {
             " Last time on this scenario: ${if (it.wpm > 0) "about ${it.wpm} words per minute and " else ""}" +
                 "${it.fillers} filler words. Say briefly whether this time was better."
