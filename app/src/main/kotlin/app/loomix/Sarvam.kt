@@ -104,8 +104,8 @@ class Sarvam(private val key: String, private val persona: String) : ToolGenerat
     private fun Response.checkedSource(): okio.BufferedSource {
         when (code) {
             200 -> Unit
-            401, 403 -> throw ReplyFailure("Sarvam denied access. Check your key.")
-            402 -> throw ReplyFailure("Sarvam credits are used up. Add credits in your Sarvam dashboard.")
+            401, 403 -> throw ReplyFailure("Sarvam denied access. Check your key.", fatal = true)
+            402 -> throw ReplyFailure("Sarvam credits are used up. Add credits in your Sarvam dashboard.", fatal = true)
             429 -> throw ReplyFailure("Sarvam request limit reached.")
             else -> throw ReplyFailure("Sarvam could not complete this request ($code).")
         }

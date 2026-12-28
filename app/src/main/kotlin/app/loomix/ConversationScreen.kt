@@ -46,6 +46,12 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
     val state by conversation.state.collectAsStateWithLifecycle()
     val voice by conversation.voice.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // A rehearsal is hands-free, so the screen must not lock mid-sentence.
+    DisposableEffect(voice.active) {
+        val window = (context as? android.app.Activity)?.window
+        if (voice.active) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         val cloud = conversation.generator as? Sarvam
         if (allowed && cloud != null) conversation.voice.start(context, SarvamSpeech(cloud))
@@ -322,6 +328,8 @@ private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelT
                             open(PanelType.Voice)
                         }
                     }
+                    Action("Your own") { open(PanelType.Custom) }
+                    if (state.profile.rehearsals.isNotEmpty()) Action("History") { open(PanelType.History) }
                 }
             } else {
                 Label("Add your Sarvam key to talk.", Modifier.padding(top = 4.dp), Soft, size = 15, center = true)

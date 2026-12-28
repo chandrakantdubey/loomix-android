@@ -60,6 +60,11 @@ internal enum class Scenario(val title: String, val blurb: String, val brief: St
     );
 }
 
+internal fun customBrief(goal: String) =
+    "Scenario: the user wants to rehearse the following, in their words: \"${goal.trim().take(240)}\". " +
+        "Choose the most useful role for yourself, usually the other person in that situation, say who you are in one short sentence, " +
+        "and stay in role. Do not give feedback until the user ends the rehearsal."
+
 internal fun coachBrief(stats: String?) =
     "The rehearsal is over. Step out of any role and coach the user. In four short spoken sentences: what worked, " +
         "the first thing to fix, one phrase to try next time, and a comment on pace and filler words if numbers are given." +
@@ -87,6 +92,11 @@ internal class RehearsalStats {
     }
 
     @Synchronized fun reset() { words = 0; seconds = 0.0; fillers = 0; answers = 0 }
+
+    data class Snapshot(val answers: Int, val wpm: Int, val fillers: Int, val seconds: Int)
+
+    @Synchronized fun snapshot() = Snapshot(
+        answers, if (seconds >= 3.0) (words * 60 / seconds).toInt() else 0, fillers, seconds.toInt())
 
     @Synchronized fun summary(): String? {
         if (answers == 0) return null

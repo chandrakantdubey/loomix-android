@@ -23,12 +23,26 @@ data class Topic(
     fun valid(now: Long) = expires == 0L || now < expires
 }
 
+/** The outcome of one finished rehearsal, kept encrypted on the phone so progress is visible over days. */
+data class RehearsalRecord(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val brief: String,
+    val startedAt: Long,
+    val seconds: Int,
+    val answers: Int,
+    val wpm: Int,
+    val fillers: Int,
+    val coaching: String,
+)
+
 data class Profile(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "",
     val pronunciation: String = "",
     val topics: List<Topic> = listOf(Topic("Home")),
     val active: String = topics.first().id,
+    val rehearsals: List<RehearsalRecord> = emptyList(),
 ) {
     val topic get() = topics.first { it.id == active }
 
@@ -52,7 +66,16 @@ data class Profile(
                 })
         }
         return JSONObject().put("version", 2).put("id", id).put("name", name)
-            .put("pronunciation", pronunciation).put("topics", list).put("active", active).toString()
+            .put("pronunciation", pronunciation).put("topics", list).put("active", active)
+            .apply {
+                if (rehearsals.isNotEmpty()) put("rehearsals", JSONArray().also { array ->
+                    rehearsals.forEach { r ->
+                        array.put(JSONObject().put("id", r.id).put("title", r.title).put("brief", r.brief)
+                            .put("startedAt", r.startedAt).put("seconds", r.seconds).put("answers", r.answers)
+                            .put("wpm", r.wpm).put("fillers", r.fillers).put("coaching", r.coaching))
+                    }
+                })
+            }.toString()
             .encodeToByteArray(throwOnInvalidSequence = true)
     }
 
@@ -76,7 +99,18 @@ data class Profile(
             val active = json.string("active")
             require(topics.any { it.id == active })
             val pronunciation = if (version == 1 && !json.has("pronunciation")) "" else json.string("pronunciation")
-            return Profile(json.string("id"), json.string("name"), pronunciation, topics, active)
+            val records = json.optJSONArray("rehearsals")?.let { array ->
+                List(array.length()) { index ->
+                    val r = array.getJSONObject(index)
+                    RehearsalRecord(
+                        id = r.string("id"), title = r.string("title"), brief = r.string("brief"),
+                        startedAt = r.integer("startedAt"), seconds = r.integer("seconds").toInt(),
+                        answers = r.integer("answers").toInt(), wpm = r.integer("wpm").toInt(),
+                        fillers = r.integer("fillers").toInt(), coaching = r.string("coaching"),
+                    )
+                }
+            } ?: emptyList()
+            return Profile(json.string("id"), json.string("name"), pronunciation, topics, active, records)
         }
     }
 }

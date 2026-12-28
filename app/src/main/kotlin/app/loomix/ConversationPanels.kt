@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 
-internal enum class PanelType { Name, Workspace, Plan, Compare, Voice, Listen, Settings, Reply, SavedPlan, CreatePlan, Key }
+internal enum class PanelType { Name, Workspace, Plan, Compare, Voice, Listen, Settings, Reply, SavedPlan, CreatePlan, Key, Custom, History }
 
 @Composable
 internal fun ConversationPanel(
@@ -68,6 +68,35 @@ internal fun ConversationPanel(
             } else {
                 Label("Voice needs your own Sarvam API key.", color = Soft)
                 Action("Add your Sarvam key", Modifier.fillMaxWidth(), primary = true) { open(PanelType.Key) }
+            }
+        }
+        PanelType.Custom -> Panel("Rehearse something specific", close) {
+            var goal by remember { mutableStateOf("") }
+            Label("Say what you want to practise and your companion will pick the role.", color = Soft)
+            Field(goal, { if (it.length <= 240) goal = it }, "For example: asking my manager for a raise", maxLines = 4)
+            Action("Start rehearsal", Modifier.fillMaxWidth(), primary = true, enabled = goal.isNotBlank()) {
+                conversation.beginRehearsal("Your own", customBrief(goal))
+                open(PanelType.Voice)
+            }
+        }
+        PanelType.History -> Panel("Past rehearsals", close) {
+            val formatter = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm") }
+            if (state.profile.rehearsals.isEmpty()) Label("Finished rehearsals appear here with their coaching.", color = Soft)
+            state.profile.rehearsals.take(10).forEach { record ->
+                val whenText = java.time.Instant.ofEpochMilli(record.startedAt)
+                    .atZone(java.time.ZoneId.systemDefault()).format(formatter)
+                Label("${record.title} · $whenText", bold = true)
+                Label(buildList {
+                    add("${record.seconds / 60} min")
+                    add("${record.answers} answers")
+                    if (record.wpm > 0) add("${record.wpm} words per minute")
+                    add("${record.fillers} fillers")
+                }.joinToString(" · "), color = Mint, size = 14)
+                if (record.coaching.isNotBlank()) Label(record.coaching, color = Soft, size = 15, lines = 6)
+                Action("Try again", Modifier.fillMaxWidth(), enabled = state.direct) {
+                    conversation.beginRehearsal(record.title, record.brief)
+                    open(PanelType.Voice)
+                }
             }
         }
         PanelType.Key -> Panel("Connect your Sarvam key", close) {

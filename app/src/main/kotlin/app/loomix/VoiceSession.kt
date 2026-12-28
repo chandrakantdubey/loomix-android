@@ -236,7 +236,10 @@ class VoiceSession internal constructor(
         if (!muted) mark { copy(listeningResumedNs = clock()) }
     }
 
+    private var failures = 0
+
     fun end(error: String? = null) {
+        failures = 0
         ending = true
         cancelTurn()
         session++
@@ -414,10 +417,17 @@ class VoiceSession internal constructor(
                         phase(VoicePhase.Thinking)
                     }
                 }
+                failures = 0
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (id == generation) end((e as? ReplyFailure)?.detail ?: "Voice unavailable. You can still type.")
+                if (id == generation) {
+                    val failure = e as? ReplyFailure
+                    // One dropped request should not end a rehearsal. A second in a row, or a bad key, does.
+                    if (failure?.fatal == true || ++failures >= 2) {
+                        end(failure?.detail ?: "Voice unavailable. You can still type.")
+                    } else chat.voiceError(failure?.detail ?: "Connection problem. Say that again.")
+                }
             } finally {
                 clip.fill(0)
                 if (id == generation) {

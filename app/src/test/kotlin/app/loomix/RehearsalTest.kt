@@ -67,3 +67,30 @@ class RehearsalTest {
         assertTrue(coachBrief("about 140 words per minute").contains("about 140 words per minute"))
     }
 }
+
+class RehearsalRecordTest {
+    @Test fun recordsSurviveEncodingAndOlderProfilesStillDecode() {
+        val record = RehearsalRecord(title = "Interview", brief = "Scenario: x", startedAt = 1000L,
+            seconds = 300, answers = 4, wpm = 142, fillers = 3, coaching = "Good pace.")
+        val profile = Profile(name = "Mira", rehearsals = listOf(record))
+        assertEquals(listOf(record), Profile.decode(profile.encode()).rehearsals)
+        assertFalse(Profile(name = "Mira").encode().decodeToString().contains("rehearsals"))
+        assertTrue(Profile.decode(Profile(name = "Mira").encode()).rehearsals.isEmpty())
+    }
+
+    @Test fun customBriefQuotesTheGoalAndLimitsItsLength() {
+        val brief = customBrief("asking my manager for a raise")
+        assertTrue(brief.contains("asking my manager for a raise"))
+        assertTrue(brief.contains("stay in role"))
+        assertTrue(customBrief("x".repeat(1000)).length < 700)
+    }
+
+    @Test fun statsSnapshotGivesNumbersForTheRecord() {
+        val stats = RehearsalStats()
+        stats.add("um so we start now".split(" "), 3.0)
+        val snap = stats.snapshot()
+        assertEquals(1, snap.answers)
+        assertEquals(100, snap.wpm)
+        assertEquals(1, snap.fillers)
+    }
+}

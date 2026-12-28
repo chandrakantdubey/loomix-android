@@ -104,13 +104,17 @@ class VoiceCancellationTest {
         chat.voice.end()
     }
 
-    @Test fun networkFailureEndsVoiceAndLeavesTextAvailable() = runBlocking {
+    @Test fun oneDroppedRequestKeepsVoiceRunningButTwoEndItAndLeaveTextAvailable() = runBlocking {
         val chat = Conversation(this) { Generator { _, _, _ -> "Answer" } }
         chat.connect()
         val failing = object : Audio() {
             override suspend fun transcribe(audio: ShortArray): String =
                 throw IOException("offline")
         }
+        chat.voice.process(shortArrayOf(4), failing) { _, _ -> fail("No playback after a failed transcription") }
+        yield()
+        assertEquals(VoicePhase.Listening, chat.voice.state.value.phase)
+        assertEquals("Connection problem. Say that again.", chat.state.value.error)
         chat.voice.process(shortArrayOf(4), failing) { _, _ -> fail("No playback after a failed transcription") }
         yield()
         assertEquals(VoiceState(), chat.voice.state.value)

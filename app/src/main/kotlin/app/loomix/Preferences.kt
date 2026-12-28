@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -72,6 +73,10 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, open: (Pan
         val state = chat.state.collectAsState().value
         Label("Workspace")
         WorkspaceActions(state, open)
+        if (state.profile.rehearsals.isNotEmpty()) {
+            Label("Rehearsals")
+            Action("Past rehearsals and coaching", Modifier.fillMaxWidth()) { open(PanelType.History) }
+        }
         Label("Appearance")
         Choices("Hologram" to prefs.portrait, "Illustrated" to !prefs.portrait) {
             chat.configure(prefs.copy(portrait = it == 0))

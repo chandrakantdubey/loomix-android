@@ -76,7 +76,7 @@ fun interface Generator {
         flow { emit(reply(name, history, question)) }
 }
 
-class ReplyFailure(val detail: String) : IOException(detail)
+class ReplyFailure(val detail: String, val fatal: Boolean = false) : IOException(detail)
 
 // UI actions and reply delivery run on the same dispatcher.
 class Conversation(
@@ -560,14 +560,21 @@ class Conversation(
         }
     }
 
-    internal fun beginRehearsal(scenario: Scenario) {
+    internal fun beginRehearsal(scenario: Scenario) = beginRehearsal(scenario.title, scenario.brief)
+
+    internal fun beginRehearsal(title: String, brief: String) {
         val api = generator as? Sarvam ?: return
         stop()
         api.stats.reset()
-        api.scenario = scenario.brief
-        current.value = current.value.copy(rehearsal = scenario.title, contextStart = current.value.turns.size,
+        api.scenario = brief
+        rehearsalBrief = brief
+        rehearsalStarted = clock()
+        current.value = current.value.copy(rehearsal = title, contextStart = current.value.turns.size,
             error = null, stepGrant = null)
     }
+
+    private var rehearsalBrief = ""
+    private var rehearsalStarted = 0L
 
     /** Leaves the role and asks for spoken coaching based on what was said and the measured pace. */
     fun finishRehearsal() {
@@ -579,6 +586,11 @@ class Conversation(
             current.value = old.copy(rehearsal = null)
             return
         }
+        val title = old.rehearsal
+        val brief = rehearsalBrief
+        val started = rehearsalStarted
+        val before = old.turns.size
+        val numbers = api.stats.snapshot()
         api.scenario = coachBrief(api.stats.summary())
         current.value = old.copy(draft = "Coach me on that rehearsal.", error = null)
         send()
@@ -586,7 +598,15 @@ class Conversation(
             request?.join()
             api.scenario = null
             api.stats.reset()
-            current.value = current.value.copy(rehearsal = null)
+            val now = current.value
+            val coaching = now.turns.getOrNull(before)?.reply.orEmpty()
+            current.value = now.copy(rehearsal = null)
+            if (brief.isNotBlank()) {
+                val record = RehearsalRecord(title = title, brief = brief, startedAt = started,
+                    seconds = ((clock() - started) / 1000).toInt().coerceAtLeast(0), answers = numbers.answers,
+                    wpm = numbers.wpm, fillers = numbers.fillers, coaching = coaching.take(1500))
+                persist(now.profile.copy(rehearsals = (listOf(record) + now.profile.rehearsals).take(30)))
+            }
         }
     }
 
