@@ -35,9 +35,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val Night = Color(0xFF020409)
-internal val Surface = Color(0xFF0F1823)
-internal val Line = Color(0xFF263644)
+internal val Night = Color(0xFF000000)
+internal val Surface = Color(0xFF07090C)
+internal val Line = Color(0xFF1A232B)
 internal val Bright = Color(0xFFF2F6FC)
 internal val Soft = Color(0xFFADBCCF)
 internal val Mint = Color(0xFF88E5F7)

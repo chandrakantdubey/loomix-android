@@ -1,6 +1,15 @@
 package app.loomix
 
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import kotlin.math.PI
+import kotlin.math.sin
 import android.os.SystemClock
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -31,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun Character(
@@ -54,13 +64,29 @@ fun Character(
     }
     val scene = remember { CompanionScene() }
     val rig = remember { PortraitRig() }
-    val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
+    val paint = remember {
+        Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            // Crush the artwork's near-black backdrop to true black so it blends into the screen.
+            colorFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
+                1.1f, 0f, 0f, 0f, -22f,
+                0f, 1.1f, 0f, 0f, -22f,
+                0f, 0f, 1.1f, 0f, -22f,
+                0f, 0f, 0f, 1f, 0f,
+            )))
+        }
+    }
+    val haptics = LocalHapticFeedback.current
     val face = ImageBitmap.imageResource(R.drawable.companion_face).asAndroidBitmap()
     val talk = ImageBitmap.imageResource(R.drawable.companion_face_talk).asAndroidBitmap()
     val blink = ImageBitmap.imageResource(R.drawable.companion_face_blink).asAndroidBitmap()
     val input = sceneInput(state, voice, lookingDown, still)
     val cue = state.motionCue()
     var previous by remember { mutableStateOf(cue) }
+    LaunchedEffect(input.attention, still) {
+        if (!still && input.attention == Attention.Listening) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
     LaunchedEffect(cue, still) {
         val action = previous.transition(cue)
         previous = cue
@@ -96,7 +122,10 @@ fun Character(
                 enabled = !still,
                 role = Role.Button,
                 onClickLabel = "Acknowledge",
-            ) { scene.react(Gesture.Nod, SystemClock.uptimeMillis()) },
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scene.react(Gesture.Nod, SystemClock.uptimeMillis())
+            },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize().graphicsLayer()) {
@@ -123,6 +152,7 @@ fun Character(
                 canvas.drawBitmapMesh(blink, PortraitRig.COLUMNS, PortraitRig.ROWS, vertices, 0, null, 0, paint)
             }
             canvas.restoreToCount(checkpoint)
+            drawAura(input.attention, pose, Offset(size.width / 2f, size.height * .47f), height)
             drawCircle(
                 Brush.radialGradient(
                     0f to Color(0x553DDCFF).copy(alpha = .18f + pose.light * .22f),
@@ -153,5 +183,42 @@ fun Character(
                 ),
             )
         }
+    }
+}
+
+// A halo around the head that shows what the companion is doing: it ripples outward while
+// listening, sweeps while thinking and swells with the voice while speaking.
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAura(
+    attention: Attention, pose: Pose, center: Offset, height: Float,
+) {
+    val base = height * .43f
+    val stroke = 1.5.dp.toPx()
+    val t = pose.time
+    when (attention) {
+        Attention.Listening -> for (i in 0..2) {
+            val p = ((t * .55f) + i / 3f) % 1f
+            drawCircle(Mint.copy(alpha = (1f - p) * .38f), base * (.9f + p * .5f), center,
+                style = Stroke(stroke))
+        }
+        Attention.Thinking -> {
+            val sweep = (t * 140f) % 360f
+            val box = Size(base * 2f, base * 2f)
+            drawArc(Lilac.copy(alpha = .75f), sweep, 70f, false, center - Offset(base, base), box,
+                style = Stroke(stroke * 2f, cap = StrokeCap.Round))
+            drawArc(Lilac.copy(alpha = .3f), sweep + 180f, 40f, false, center - Offset(base, base), box,
+                style = Stroke(stroke * 2f, cap = StrokeCap.Round))
+        }
+        Attention.Speaking -> {
+            val v = (pose.voiceLevel / .68f).coerceIn(0f, 1f)
+            for (i in 0..1) {
+                drawCircle(Mint.copy(alpha = (.5f - i * .2f) * (.25f + v)), base * (1f + i * .07f + v * .08f),
+                    center, style = Stroke(stroke * (1f + v)))
+            }
+        }
+        Attention.Idle, Attention.Attending -> {
+            val b = .5f + .5f * sin(t * 1.4f * PI.toFloat() / 2f)
+            drawCircle(Mint.copy(alpha = .05f + .07f * b), base * (.98f + .02f * b), center, style = Stroke(stroke))
+        }
+        Attention.Muted -> drawCircle(Soft.copy(alpha = .12f), base, center, style = Stroke(stroke))
     }
 }

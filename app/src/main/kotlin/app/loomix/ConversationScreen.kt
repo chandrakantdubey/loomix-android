@@ -1,5 +1,10 @@
 package app.loomix
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -258,11 +263,13 @@ private fun CompanionActions(voiceAvailable: Boolean, compact: Boolean, open: (P
     Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (voiceAvailable) {
             val cyan = Color(0xFF92E6F9)
+            val pulse by rememberInfiniteTransition(label = "Mic halo").animateFloat(
+                .35f, .8f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "Mic halo")
             Canvas(Modifier.size(if (compact) 54.dp else 86.dp).clip(CircleShape)
                 .clickable(role = Role.Button) { open(PanelType.Voice) }
                 .semantics { contentDescription = "Talk" }) {
                 val radius = size.minDimension / 2
-                drawCircle(Brush.radialGradient(listOf(cyan.copy(alpha = .55f), Color.Transparent)))
+                drawCircle(Brush.radialGradient(listOf(cyan.copy(alpha = pulse), Color.Transparent)))
                 drawCircle(cyan.copy(alpha = .25f), radius * .87f, style = Stroke(1.dp.toPx()))
                 drawCircle(Brush.linearGradient(listOf(cyan, Mint)), radius * .73f)
                 val unit = size.width / 86
@@ -304,9 +311,8 @@ private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelT
             Rename("Choose a name") { open(PanelType.Name) }
         } else {
             Label("What’s on your mind?", size = 24, bold = true, center = true)
-            if (!state.direct) {
-                Label("Install a personal Sarvam key to talk.", color = Soft, size = 15, center = true)
-            }
+            Label(if (state.direct) "Tap the microphone and just talk." else "Install a personal Sarvam key to talk.",
+                Modifier.padding(top = 4.dp), Soft, size = 15, center = true)
         }
     }
 }

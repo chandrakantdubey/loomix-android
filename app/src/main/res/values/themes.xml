@@ -1,8 +1,8 @@
 <resources>
     <style name="Theme.Loomix" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#020409</item>
+        <item name="android:windowBackground">#000000</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">#020409</item>
+        <item name="android:navigationBarColor">#000000</item>
         <item name="android:colorAccent">#85F0D6</item>
     </style>
 </resources>
