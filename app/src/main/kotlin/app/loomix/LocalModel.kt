@@ -629,7 +629,7 @@ internal class LocalModel internal constructor(
     )
 
     companion object {
-        internal const val QUICK_STYLE = "Be warm, brief and honest. Challenge weak assumptions respectfully. Reply in the user's language."
+        internal const val QUICK_STYLE = "Be brief, warm, candid. Challenge assumptions. Match language."
         private val worker = Executors.newSingleThreadExecutor()
         @Volatile private var sharedCache: LocalModelCache? = null
         @Volatile private var sharedDebug = false
