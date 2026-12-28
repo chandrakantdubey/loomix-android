@@ -10,8 +10,8 @@ import java.util.Date
 internal fun TopicsPanel(state: ConversationState, chat: Conversation, close: () -> Unit) {
     val topic = state.topic
     var title by remember { mutableStateOf("") }
-    var note by remember(topic) { mutableStateOf(topic.note) }
-    var week by remember(topic) { mutableStateOf(topic.expires > 0) }
+    var note by remember(topic.id, topic.note) { mutableStateOf(topic.note) }
+    var week by remember(topic.id, topic.expires) { mutableStateOf(topic.expires > 0) }
     var confirm by remember { mutableStateOf(false) }
     val full = Modifier.fillMaxWidth()
     Panel("Topics & memory", close) {
@@ -25,6 +25,7 @@ internal fun TopicsPanel(state: ConversationState, chat: Conversation, close: ()
         state.profile.topics.filterNot { it.id == topic.id }.forEach { item ->
             Action("Resume ${item.title}", full) { chat.switchTopic(item.id); close() }
         }
+        ReplyStyleEditor(state, chat)
         Label("Saved note", bold = true)
         Label("Write a fact or next step for this topic. Local models use it automatically. Your other topics stay separate.", color = Soft)
         val last = state.turns.lastOrNull()
@@ -85,4 +86,31 @@ internal fun TopicsPanel(state: ConversationState, chat: Conversation, close: ()
             Action("Delete topic", full, tint = Apricot) { confirm = true }
         }
     }
+}
+
+@Composable
+private fun ReplyStyleEditor(state: ConversationState, chat: Conversation) {
+    val topic = state.topic
+    var editing by remember(topic.id) { mutableStateOf(false) }
+    var choice by remember(topic.id, topic.replyStyle) { mutableStateOf(topic.replyStyle) }
+    val enabled = state.ready && !state.saving && !state.writeFailed
+    if (!editing) {
+        Action("Reply style · ${topic.replyStyle.label}", Modifier.fillMaxWidth(), enabled = enabled) {
+            choice = topic.replyStyle
+            editing = true
+        }
+        return
+    }
+    Label("Reply style for ${topic.title} only", bold = true)
+    Label("Your chosen provider receives this instruction with each message in this topic.", color = Soft)
+    Choices(*ReplyStyle.entries.map { it.label to (choice == it) }.toTypedArray()) {
+        choice = ReplyStyle.entries[it]
+    }
+    Label(choice.instruction ?: "No extra instruction.", color = Mint)
+    Action(if (choice == ReplyStyle.Default) "Remove style" else "Save style",
+        Modifier.fillMaxWidth(), enabled = enabled && choice != topic.replyStyle) {
+        chat.saveReplyStyle(topic.id, choice)
+        editing = false
+    }
+    Action("Cancel") { editing = false }
 }

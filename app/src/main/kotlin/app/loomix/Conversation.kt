@@ -211,10 +211,13 @@ class Conversation(
                 failedWrite = profile
                 failedPlanWrite = savingPlan
                 // Rolling back the active topic alone would pair it with another topic's session.
-                // Preserve session-only edits and restore only the durable plans.
-                val plans = confirmed.topics.associate { it.id to it.plan }
+                // Preserve session-only edits and restore durable plans and reply styles.
+                val savedTopics = confirmed.topics.associateBy { it.id }
                 current.value = current.value.copy(
-                    profile = profile.copy(topics = profile.topics.map { it.copy(plan = plans[it.id]) }),
+                    profile = profile.copy(topics = profile.topics.map {
+                        val savedTopic = savedTopics[it.id]
+                        it.copy(plan = savedTopic?.plan, replyStyle = savedTopic?.replyStyle ?: ReplyStyle.Default)
+                    }),
                     saving = false, writeFailed = true,
                     planStatus = if (savingPlan) PlanStatus.Failed else PlanStatus.Idle,
                     error = if (savingPlan) "The plan was not saved. Retry or discard the change."
@@ -347,6 +350,18 @@ class Conversation(
         stop()
         current.value = current.value.copy(turns = emptyList(), contextStart = 0,
             draft = "", shareNote = false, error = null, stepGrant = null, archiveExport = null, archiveTurns = emptyList())
+    }
+
+    fun saveReplyStyle(topicId: String, style: ReplyStyle) {
+        val state = current.value
+        if (!state.ready || !canWrite || state.saving || state.writeFailed ||
+            state.topic.id != topicId || state.topic.replyStyle == style) return
+        stop()
+        val old = current.value
+        current.value = old.copy(contextStart = old.turns.size)
+        persist(old.profile.copy(topics = old.profile.topics.map {
+            if (it.id == topicId) it.copy(replyStyle = style) else it
+        }))
     }
 
     fun saveNote(note: String, expires: Long = 0) {

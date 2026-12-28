@@ -4,6 +4,13 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
+enum class ReplyStyle(val label: String, val instruction: String?) {
+    Default("Default", null),
+    Brief("Brief", "Keep the answer to a few sentences when possible."),
+    Example("Examples", "Start with a concrete example when explaining a concept."),
+    Encouraging("Encouraging", "Encourage me, explain disagreements respectfully and reconsider when evidence changes."),
+}
+
 data class Topic(
     val title: String,
     val id: String = UUID.randomUUID().toString(),
@@ -11,6 +18,7 @@ data class Topic(
     val expires: Long = 0,
     val updated: Long = System.currentTimeMillis(),
     val plan: SavedPlan? = null,
+    val replyStyle: ReplyStyle = ReplyStyle.Default,
 ) {
     fun valid(now: Long) = expires == 0L || now < expires
 }
@@ -38,7 +46,10 @@ data class Profile(
         topics.forEach { item ->
             list.put(JSONObject().put("title", item.title).put("id", item.id)
                 .put("note", item.note).put("expires", item.expires).put("updated", item.updated)
-                .apply { item.plan?.let { put("plan", it.toJson()) } })
+                .apply {
+                    item.plan?.let { put("plan", it.toJson()) }
+                    if (item.replyStyle != ReplyStyle.Default) put("replyStyle", item.replyStyle.name)
+                })
         }
         return JSONObject().put("version", 2).put("id", id).put("name", name)
             .put("pronunciation", pronunciation).put("topics", list).put("active", active).toString()
@@ -56,6 +67,8 @@ data class Profile(
                 Topic(
                     title = item.string("title"), id = item.string("id"), note = item.string("note"),
                     expires = item.integer("expires"), updated = item.integer("updated"),
+                    replyStyle = ReplyStyle.entries.find { it.name == item.optString("replyStyle") }
+                        ?: ReplyStyle.Default,
                     plan = if (version == 2 && item.has("plan")) item.getJSONObject("plan").toPlan() else null,
                 )
             }

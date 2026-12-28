@@ -38,9 +38,11 @@ data class RequestSnapshot(
     val outputTokens: Int,
     val overflow: String? = null,
     val retryWithoutHistory: Boolean = false,
+    val style: String? = null,
 ) {
     fun userFields(): List<String> = buildList {
         add(name)
+        style?.let(::add)
         note?.let(::add)
         excerpt?.let(::add)
         history.forEach {
@@ -52,6 +54,7 @@ data class RequestSnapshot(
 
     fun inspectLines(): List<String> = buildList {
         add("Companion · ${name.ifEmpty { "Unnamed" }}")
+        style?.let { add("Reply style · $it") }
         add("Note · " + (note ?: "Excluded"))
         excerpt?.let { add(it) } ?: add("Plan · Not shared")
         history.forEach {
@@ -165,7 +168,10 @@ internal object ContextAssembler {
             omitted += OmittedField("Selected step", "The step grant is no longer valid.")
         }
 
+        val style = state.confirmed.topics.firstOrNull { it.id == topic.id }
+            ?.replyStyle?.takeIf { it == topic.replyStyle }?.instruction
         val parts = buildList {
+            if (style != null) add(style)
             if (note != null) add("Saved note — $note")
             if (excerpt != null) add(excerpt)
             add(question)
@@ -182,6 +188,7 @@ internal object ContextAssembler {
             name = state.name,
             history = history,
             question = assembled,
+            style = style,
             original = question,
             note = note,
             excerpt = excerpt,
