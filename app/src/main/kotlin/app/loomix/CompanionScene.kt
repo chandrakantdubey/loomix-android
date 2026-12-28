@@ -38,6 +38,7 @@ internal data class Pose(
     val light: Float, val assembly: Float, val time: Float,
     val spread: Float = 0f,
     val forward: Float = 0f,
+    val smile: Float = 0f,
 )
 
 // Only the renderer advances this clock. No messages or credentials cross the scene boundary.
@@ -56,6 +57,7 @@ internal class CompanionScene {
     private var pitch = 0f
     private var roll = 0f
     private var forward = 0f
+    private var smile = 0f
     private var voiceLevel = 0f
     private var spread = 0f
     private var eyeLift = 0f
@@ -89,7 +91,8 @@ internal class CompanionScene {
             hearingStart = now
         }
         val changed = lastInput.attention != input.attention
-        val showingReply = gesture == Gesture.Present && lastInput.attention == Attention.Thinking &&
+        val showingReply = (gesture == Gesture.Present || gesture == Gesture.Reconsider) &&
+            lastInput.attention == Attention.Thinking &&
             input.attention == Attention.Idle
         if (input.still || input.tracking || (changed && !showingReply)) {
             gesture = Gesture.None
@@ -102,6 +105,7 @@ internal class CompanionScene {
             voiceLevel = 0f
             spread = 0f
             forward = 0f
+            smile = 0f
             return Pose(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, .25f, 1f, 0f)
         }
         val listening = input.attention == Attention.Listening
@@ -121,6 +125,14 @@ internal class CompanionScene {
             else -> 0f
         }
         val lift = if (celebrate) pulse(age, .52f, .52f) else 0f
+        val welcome = if (!engaged && !input.tracking) pulse(t, 1.1f, 1.1f) else 0f
+        val warmth = when {
+            speaking || thinking || listening || gesture == Gesture.Reconsider -> 0f
+            celebrate -> pulse(age, .7f, .7f)
+            gesture == Gesture.Nod -> .68f * pulse(age, .45f, .45f)
+            else -> .6f * welcome
+        }
+        smile += (warmth - smile) * k
         val hesitation = if (gesture == Gesture.Reconsider) pulse(age, .46f, .46f) else 0f
         val present = if (gesture == Gesture.Present) pulse(age, .42f, .42f) else 0f
         val gazeX = when {
@@ -145,7 +157,7 @@ internal class CompanionScene {
         val lean = when {
             thinking -> .095f
             listening -> -.05f
-            else -> .024f * sin(t * .9f) - hesitation * .11f + lift * .055f
+            else -> .024f * sin(t * .9f) - .074f * welcome - hesitation * .11f + lift * .055f
         }
         roll += (lean - roll) * k
         val target = if (speaking) input.amplitude.coerceIn(0f, 1f) * .68f else 0f
@@ -165,7 +177,7 @@ internal class CompanionScene {
             abs(clock - 11.1f)) * 8.7f).coerceAtLeast(0f)
         val assembly = if (assembled) 1f else elapsed / 1150f
         return Pose(yaw, pitch, roll, blink, voiceLevel, eyeLift, eyeX, eyeY,
-            .032f * sin(t * 1.65f), light, assembly, t, spread, forward)
+            .032f * sin(t * 1.65f), light, assembly, t, spread, forward, smile)
     }
 }
 

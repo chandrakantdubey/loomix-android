@@ -133,20 +133,23 @@ fun Character(
             )
         }
         Canvas(Modifier.fillMaxSize()) {
+            val width = minOf(size.width, size.height * .75f)
+            val edge = (size.width - width) / 2f
             drawRect(
                 Brush.verticalGradient(
                     0f to Night,
                     .10f to Color.Transparent,
-                    .72f to Color.Transparent,
+                    .68f to Color.Transparent,
                     1f to Night,
                 ),
             )
             drawRect(
                 Brush.horizontalGradient(
                     0f to Night,
-                    .10f to Color.Transparent,
-                    .90f to Color.Transparent,
+                    .16f to Color.Transparent,
+                    .84f to Color.Transparent,
                     1f to Night,
+                    startX = edge, endX = edge + width,
                 ),
             )
         }

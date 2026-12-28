@@ -60,6 +60,17 @@ class CompanionMotionTest {
         assertEquals(0f, scene.frame(160, SceneInput()).forward)
     }
 
+    @Test fun aWelcomeSoftensAndCompletionBrieflySmiles() {
+        val scene = CompanionScene()
+        scene.frame(0, SceneInput())
+        assertTrue(scene.frame(1100, SceneInput()).smile > 0f)
+        for (i in 12..40) scene.frame(i * 100L, SceneInput())
+        assertTrue(scene.frame(4100, SceneInput()).smile < .01f)
+        scene.react(Gesture.Celebrate, 4200)
+        assertTrue(scene.frame(4900, SceneInput()).smile > .4f)
+        assertEquals(0f, scene.frame(5000, SceneInput(still = true)).smile)
+    }
+
     @Test fun headTurnsWithoutDraggingTheShoulders() {
         val rig = PortraitRig()
         val rest = CompanionScene().frame(0, SceneInput(still = true))
@@ -76,7 +87,7 @@ class CompanionMotionTest {
         val rest = CompanionScene().frame(0, SceneInput(still = true))
         for (x in listOf(-1f, 1f)) for (y in listOf(-1f, 1f)) for (shape in listOf(-1f, 1f)) {
             val pose = rest.copy(yaw = -.24f * x, pitch = -.22f * y, roll = .14f * x,
-                eyeX = x, eyeY = y, eyeLift = 1f, voiceLevel = .68f, spread = shape, breath = .032f)
+                eyeX = x, eyeY = y, eyeLift = 1f, smile = 1f, voiceLevel = .68f, spread = shape, breath = .032f)
             val v = rig.project(pose, 432f, 576f)
             fun area(a: Int, b: Int, c: Int) = (v[b] - v[a]) * (v[c + 1] - v[a + 1]) -
                 (v[c] - v[a]) * (v[b + 1] - v[a + 1])

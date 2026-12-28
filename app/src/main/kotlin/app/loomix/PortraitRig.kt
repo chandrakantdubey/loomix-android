@@ -22,6 +22,7 @@ internal class PortraitRig {
     private val iris = FloatArray(COUNT)
     private val brow = FloatArray(COUNT)
     private val lip = FloatArray(COUNT)
+    private val corner = FloatArray(COUNT)
     private val jaw = FloatArray(COUNT)
     private val shoulder = FloatArray(COUNT)
 
@@ -44,6 +45,7 @@ internal class PortraitRig {
             iris[i] = falloff(eye / .063f, (y - .392f) / .036f)
             brow[i] = falloff(eye / .11f, (y - .337f) / .052f)
             lip[i] = falloff(x / .135f, (y - .578f) / .064f)
+            corner[i] = falloff((abs(x) - .098f) / .092f, (y - .58f) / .075f)
             jaw[i] = falloff(x / .215f, (y - .636f) / .096f)
             shoulder[i] = falloff((abs(x) - .33f) / .36f, (y - .886f) / .17f)
         }
@@ -76,7 +78,7 @@ internal class PortraitRig {
                 x * (breath * .6f + lip[i] * pose.spread * pose.voiceLevel * .8f))
             vertices[i * 2 + 1] = height * (.61f + (y + dy) * .75f -
                 gaze * pose.eyeY * .006f - brow[i] * pose.eyeLift * .011f -
-                breath * .30f + jaw[i] * pose.voiceLevel * .017f)
+                corner[i] * pose.smile * .023f - breath * .30f + jaw[i] * pose.voiceLevel * .017f)
         }
         return vertices
     }

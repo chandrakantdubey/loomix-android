@@ -36,12 +36,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal val Night = Color(0xFF020409)
-internal val Surface = Color(0xFF131C2A)
-internal val Line = Color(0xFF2B394B)
+internal val Surface = Color(0xFF0F1823)
+internal val Line = Color(0xFF263644)
 internal val Bright = Color(0xFFF2F6FC)
 internal val Soft = Color(0xFFADBCCF)
-internal val Mint = Color(0xFF85F0D6)
-internal val Lilac = Color(0xFFC4B1FF)
+internal val Mint = Color(0xFF88E5F7)
+internal val Lilac = Color(0xFFB1CFFF)
 internal val Apricot = Color(0xFFFFB58E)
 
 @Composable
