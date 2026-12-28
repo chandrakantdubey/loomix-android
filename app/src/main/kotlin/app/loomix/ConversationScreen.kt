@@ -44,6 +44,7 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
         if (allowed && cloud != null) conversation.voice.start(context, SarvamSpeech(cloud))
         else conversation.voiceError("Microphone unavailable. You can still type.")
     }
+    var review by remember(state.topic.id) { mutableStateOf<Recall?>(null) }
     var reminder by remember { mutableStateOf<StepTarget?>(null) }
     var panel by remember { mutableStateOf<PanelType?>(null) }
     var expanded by remember { mutableStateOf(false) }
@@ -60,6 +61,7 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
     fun open(value: PanelType?) {
         if (value != null && voice.active) conversation.voice.end()
         focus.clearFocus()
+        if (value != PanelType.Recall) review = null
         reminder = null
         panel = value
     }
@@ -142,11 +144,14 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                         label = "Conversation workspace",
                     ) { current ->
                         if (current != null) {
-                            ConversationPanel(current, state, conversation, reminder, startVoice = {
+                            ConversationPanel(current, state, conversation, reminder, review, startVoice = {
                                 open(null)
                                 expanded = false
                                 mic.launch(android.Manifest.permission.RECORD_AUDIO)
-                            }, open = ::open) { open(null) }
+                            }, open = ::open) {
+                                if (current == PanelType.Recall && conversation.state.value.recall != null) expanded = false
+                                open(null)
+                            }
                         } else {
                             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -164,7 +169,11 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                                             }
                                             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                                                 ConversationFeed(state, voice, expanded, { expanded = !expanded },
-                                                    { open(PanelType.Reply) }, { open(PanelType.Listen) }, conversation::updatePlan)
+                                                    { open(PanelType.Reply) }, { open(PanelType.Listen) },
+                                                    { selection ->
+                                                        review = selection
+                                                        open(PanelType.Recall)
+                                                    }, conversation::updatePlan)
                                             }
                                         }
                                         !compact || resumePlan(state) != null -> Greeting(state, conversation, ::open)
@@ -194,6 +203,16 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                                     }
                                 } else if (!state.pending) {
                                     CompanionActions(conversation.access?.debug == true, compact || engaged, ::open)
+                                }
+                                state.recall?.let { selection ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Label("Continuing · ${selection.exchange.question}",
+                                            Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Review exchange") {
+                                                review = selection
+                                                open(PanelType.Recall)
+                                            }.padding(vertical = 12.dp), Mint, size = 14, lines = 1)
+                                        Action("Remove", onClick = conversation::removeExchange)
+                                    }
                                 }
                                 state.stepGrant?.takeIf { it.confirmed }?.let { grant ->
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

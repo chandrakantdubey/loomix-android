@@ -36,6 +36,8 @@ Tap the plan title to open the checklist. Tap a step’s number to change its co
 
 Conversation history lasts for the session by default. **Save conversations across topics** keeps the current conversation and future turns in an encrypted archive on this phone. Opening a saved conversation does not share it with a provider. Choose **Keep next turn out of history** before speaking or typing to exclude that exchange from the archive, exports and follow-up requests. Your selected provider still receives that request.
 
+To pick up an earlier conversation, choose a reply provider and tap **Continue from here** under an eligible exchange in **History** or the latest reply. Review the excerpt and choose **Use for next question**. Ask your follow-up by text or, with direct voice enabled, by speaking. **Remove** clears the selection and keeps your draft.
+
 To return to an unfinished step, open a saved plan, select the step and choose **Remind me about this step**. Review the text, timing and quiet hours, then tap **Schedule check-in**. The notification keeps the details private. Opening it after unlocking takes you back to the selected step.
 
 Loomix holds one check-in at a time. You can change or cancel it in **Settings**. Completing or removing the step cancels its reminder. Android may delay delivery. Loomix skips reminders during enabled quiet hours or when they are at least 30 minutes late.

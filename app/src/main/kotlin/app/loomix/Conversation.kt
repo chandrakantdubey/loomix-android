@@ -21,11 +21,12 @@ data class Turn(
     val workspace: WorkspaceCard? = null,
     val privateTurn: Boolean = false,
     val usedStep: Boolean = false,
+    val usedRecall: Boolean = false,
 ) {
     init { require(playedUntil in 0..reply.length) }
 
     // Keep generated text available to the reader without treating queued speech as played.
-    internal fun forContext(): Turn? = if (privateTurn || usedStep) null else when (playedUntil) {
+    internal fun forContext(): Turn? = if (privateTurn || usedStep || usedRecall) null else when (playedUntil) {
         0 -> null
         reply.length -> if (workspace == null) this else copy(workspace = null)
         else -> Turn(question, reply.take(playedUntil))
@@ -61,6 +62,7 @@ data class ConversationState(
     val retainArchive: Boolean = false,
     val privateNext: Boolean = false,
     val archiveExport: String? = null,
+    val recall: Recall? = null,
 ) {
     // Reconnecting, changing providers or revoking shared context fences off earlier replies.
     val canReadAloud get() = direct && !pending && turns.size > contextStart &&
@@ -380,7 +382,8 @@ class Conversation(
 
     fun configure(value: Preferences) {
         val previous = current.value.preferences.retainConversations
-        current.value = current.value.copy(preferences = value, retainArchive = value.retainConversations)
+        current.value = current.value.copy(preferences = value, retainArchive = value.retainConversations,
+            recall = if (value.retainConversations == previous) current.value.recall else null)
         if (value.retainConversations && !previous) {
             if (current.value.turns.isEmpty()) restoreArchive(current.value.topic.id) else persistArchive()
         }
@@ -403,6 +406,8 @@ class Conversation(
         if (state.pending || voice.state.value.active || !state.retainArchive || state.turns.none { it === turn }) return
         current.value = state.copy(
             turns = state.turns.filterNot { it === turn },
+            contextStart = state.turns.take(state.contextStart).count { it !== turn },
+            recall = null,
             archiveTurns = state.archiveTurns.filterNot { it === turn },
             archiveExport = null,
         )
@@ -426,6 +431,17 @@ class Conversation(
         archiveOperation { delete(topicId) }
     }
 
+    internal fun attachExchange(selection: Recall): Boolean {
+        val state = current.value
+        if (state.pending || voice.state.value.active || !selection.valid(state, clock())) return false
+        current.value = state.copy(recall = selection, stepGrant = null, error = null)
+        return true
+    }
+
+    fun removeExchange() {
+        if (current.value.recall != null) current.value = current.value.copy(recall = null)
+    }
+
     fun previewStep(
         planId: String,
         revision: Int,
@@ -438,6 +454,7 @@ class Conversation(
         val route = ContextAssembler.route(state)
         if (route == RequestRoute.Off || stepText.isBlank() || total <= 0) return
         current.value = state.copy(
+            recall = null,
             stepGrant = StepGrant(state.topic.id, planId, revision, stepId, stepText.trim(), completed, total, route),
         )
     }
@@ -469,6 +486,7 @@ class Conversation(
     }
 
     private fun consumeGrant() {
+        removeExchange()
         val grant = current.value.stepGrant ?: return
         if (grant.confirmed) current.value = current.value.copy(stepGrant = null)
     }
@@ -493,7 +511,10 @@ class Conversation(
             val text = snapshot.question
             val history = snapshot.history
             if (!origin.direct || !origin.toolsEnabled || provider !is ToolGenerator) {
-                provider.chunks(origin.name, history, text).collect { output(it) }
+                val chunks = if (provider is LocalModel && origin.recall != null) {
+                    provider.chunksWithRequiredHistory(origin.name, history, text)
+                } else provider.chunks(origin.name, history, text)
+                chunks.collect { output(it) }
                 return
             }
             val grant = origin.stepGrant?.takeIf {
@@ -579,7 +600,8 @@ class Conversation(
                 if (text.isEmpty()) return@collect
                 answer.append(text)
                 if (answer.isNotBlank()) {
-                    publish(Turn(prompt, answer.toString(), entry?.playedUntil ?: 0, run.card, initial.privateNext, initial.stepGrant?.confirmed == true))
+                    publish(Turn(prompt, answer.toString(), entry?.playedUntil ?: 0, run.card, initial.privateNext,
+                        usedStep = initial.stepGrant?.confirmed == true, usedRecall = initial.recall != null))
                     split(false)
                 }
             }
@@ -678,6 +700,7 @@ class Conversation(
     }
 
     internal fun onBackground() {
+        removeExchange()
         LocalModel.onBackground()
     }
 
@@ -695,6 +718,7 @@ class Conversation(
     }
 
     fun stop() {
+        removeExchange()
         (current.value.turns.lastOrNull()?.workspace as? WorkspaceCard.StepEdit)?.let(::dismissEdit)
         voice.end()
         cancelText()
@@ -736,7 +760,8 @@ class Conversation(
                 current.value = current.value.copy(
                     submittedEdit = null,
                     turns = old.turns + Turn(question, reply, workspace = run.card,
-                        privateTurn = old.privateNext, usedStep = grant?.confirmed == true),
+                        privateTurn = old.privateNext, usedStep = grant?.confirmed == true,
+                        usedRecall = old.recall != null),
                     privateNext = false,
                     draft = "",
                     pending = false,

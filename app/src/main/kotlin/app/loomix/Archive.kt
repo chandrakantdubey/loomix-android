@@ -12,12 +12,14 @@ data class ArchivedTurn(
     val heardUntil: Int,
     val private: Boolean = false,
     val created: Long = System.currentTimeMillis(),
+    val usedStep: Boolean = false,
+    val usedRecall: Boolean = false,
 ) {
     init {
         require(heardUntil in 0..generated.length)
     }
 
-    fun toTurn() = Turn(question, generated, heardUntil)
+    fun toTurn() = Turn(question, generated, heardUntil, usedStep = usedStep, usedRecall = usedRecall)
 }
 
 data class ArchiveThread(
@@ -39,6 +41,8 @@ data class ArchiveThread(
                     .put("question", turn.question)
                     .put("generated", turn.generated)
                     .put("heardUntil", turn.heardUntil)
+                    .put("usedStep", turn.usedStep)
+                    .put("usedRecall", turn.usedRecall)
                     .put("created", turn.created),
             )
         }
@@ -79,6 +83,8 @@ data class ArchiveThread(
                     generated = item.get("generated") as String,
                     heardUntil = (item.get("heardUntil") as Number).toInt(),
                     created = (item.get("created") as Number).toLong(),
+                    usedStep = item.optBoolean("usedStep"),
+                    usedRecall = item.optBoolean("usedRecall"),
                 )
             }
             fun strings(key: String): List<String> {
@@ -96,22 +102,27 @@ data class ArchiveThread(
             )
         }
 
-        fun fromTurns(topicId: String, turns: List<Turn>, now: Long = System.currentTimeMillis()) = ArchiveThread(
-            topicId = topicId,
-            turns = turns.map {
-                ArchivedTurn(
-                    topicId = topicId,
-                    question = it.question,
-                    generated = it.reply,
-                    heardUntil = it.playedUntil,
-                    created = now,
-                )
-            },
-            index = turns.flatMap { listOf(it.question, it.reply.take(it.playedUntil)) }
-                .flatMap { it.lowercase().split(Regex("\\W+")) }
-                .filter { it.length >= 3 }
-                .distinct(),
-        )
+        fun fromTurns(topicId: String, turns: List<Turn>, now: Long = System.currentTimeMillis()): ArchiveThread {
+            val approved = turns.filterNot { it.privateTurn }
+            return ArchiveThread(
+                topicId = topicId,
+                turns = approved.map {
+                    ArchivedTurn(
+                        topicId = topicId,
+                        question = it.question,
+                        generated = it.reply,
+                        heardUntil = it.playedUntil,
+                        created = now,
+                        usedStep = it.usedStep,
+                        usedRecall = it.usedRecall,
+                    )
+                },
+                index = approved.flatMap { listOf(it.question, it.reply.take(it.playedUntil)) }
+                    .flatMap { it.lowercase().split(Regex("\\W+")) }
+                    .filter { it.length >= 3 }
+                    .distinct(),
+            )
+        }
     }
 }
 

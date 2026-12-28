@@ -5,14 +5,42 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 
-internal enum class PanelType { Name, Cloud, Workspace, Plan, Compare, Voice, Listen, Settings, Topics, Reply, Resume, SavedPlan, CreatePlan }
+internal enum class PanelType { Name, Cloud, Workspace, Plan, Compare, Voice, Listen, Settings, Topics, Reply, Resume, Recall, SavedPlan, CreatePlan }
 
 @Composable
 internal fun ConversationPanel(
     panel: PanelType, state: ConversationState, conversation: Conversation,
-    reminder: StepTarget?, startVoice: () -> Unit, open: (PanelType) -> Unit, close: () -> Unit,
+    reminder: StepTarget?, review: Recall?, startVoice: () -> Unit, open: (PanelType) -> Unit, close: () -> Unit,
 ) {
     when (panel) {
+        PanelType.Recall -> Panel("Continue from here", close) {
+            when {
+                review == null -> Label("Open the exchange again to continue.")
+                review.route == RequestRoute.Off -> {
+                    Label("Choose where replies happen, then select this exchange again. Nothing has been sent.")
+                    Action("Reply settings", Modifier.fillMaxWidth(), primary = true) { open(PanelType.Cloud) }
+                }
+                state.stepGrant?.confirmed == true -> Label("Remove the selected plan step before continuing a conversation.")
+                !review.valid(state, System.currentTimeMillis()) -> Label("This exchange is no longer available.")
+                else -> {
+                    val destination = when (review.route) {
+                        RequestRoute.Local -> "Stay on this phone"
+                        RequestRoute.Direct -> "Send to Sarvam"
+                        RequestRoute.Gateway -> "Send through the gateway"
+                        RequestRoute.Off -> error("No provider")
+                    }
+                    Label(destination, color = Mint, bold = true)
+                    Label("This excerpt replaces recent conversation for your next question only. Your name, reply preferences and any shared note still apply.", color = Soft)
+                    Label("You", color = Mint, bold = true)
+                    Label(review.exchange.question)
+                    Label(state.name.ifBlank { "Companion" }, color = Mint, bold = true)
+                    Label(review.exchange.reply)
+                    Action("Use for next question", Modifier.fillMaxWidth(), primary = true) {
+                        if (conversation.attachExchange(review)) close()
+                    }
+                }
+            }
+        }
         PanelType.Workspace -> Panel("Workspace", close) {
             Label(state.topic.title, color = Mint, bold = true)
             if (state.turns.isNotEmpty()) {
@@ -89,7 +117,8 @@ internal fun ConversationPanel(
             Label("While you’re here, speech clips go to Saaras, text goes to Sarvam 105B and replies go to Bulbul for playback. Voice uses your Sarvam credits.")
             Label("Speak over a reply to interrupt. Mute pauses the microphone. Leaving the app ends the session.", color = Soft)
             if (state.direct) {
-                Label("Your companion’s name and up to three recent exchanges go with each message.", color = Soft)
+                Label(if (state.recall != null) "Your next spoken question includes the selected exchange."
+                    else "Your companion’s name and up to three recent exchanges go with each message.", color = Soft)
                 if (state.shareNote) Label("Your saved note is included.", color = Apricot)
                 if (state.toolsEnabled) Label("Tools are on. An excerpt of your transcript may go to Sarvam Translate.", color = Mint)
                 Action("Start cloud voice", Modifier.fillMaxWidth(), primary = true, onClick = startVoice)

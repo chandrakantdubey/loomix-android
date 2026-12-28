@@ -671,15 +671,24 @@ internal class LocalModel internal constructor(
     override suspend fun reply(name: String, history: List<Turn>, question: String): String =
         generate(name, history, question, null)
 
-    override fun chunks(name: String, history: List<Turn>, question: String): Flow<String> = channelFlow {
+    override fun chunks(name: String, history: List<Turn>, question: String) =
+        streamReply(name, history, question, allowHistoryDrop = true)
+
+    internal fun chunksWithRequiredHistory(name: String, history: List<Turn>, question: String) =
+        streamReply(name, history, question, allowHistoryDrop = false)
+
+    private fun streamReply(
+        name: String, history: List<Turn>, question: String, allowHistoryDrop: Boolean,
+    ): Flow<String> = channelFlow {
         val stream = LocalTextStream { trySendBlocking(it) }
-        val answer = generate(name, history, question, stream)
+        val answer = generate(name, history, question, stream, allowHistoryDrop)
         // Flush any final bytes held back by the UTF-8 decoder.
         if (answer.length > stream.emitted) send(answer.substring(stream.emitted))
     }
 
     private suspend fun generate(
         name: String, history: List<Turn>, question: String, stream: LocalTextStream?,
+        allowHistoryDrop: Boolean = true,
     ): String =
         suspendCancellableCoroutine { result ->
             val cancelled = AtomicBoolean()
@@ -761,7 +770,7 @@ internal class LocalModel internal constructor(
                 var attemptQueueDelay = queueDelayNs
                 var finalAttempt = firstAttempt
 
-                if (firstAttempt.response != null && firstAttempt.response.isEmpty() &&
+                if (allowHistoryDrop && firstAttempt.response != null && firstAttempt.response.isEmpty() &&
                     (stream?.emitted ?: 0) == 0 && history.isNotEmpty() &&
                     result.isActive && !cancelled.get() && !firstAttempt.epochChanged) {
                     emitTiming(

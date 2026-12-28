@@ -42,7 +42,10 @@ class ArchiveRoundTripTest {
         val marker = "ARCHIVE-MARKER-" + UUID.randomUUID()
         val profile = Profile(name = "Mira", topics = listOf(Topic("Pitch", note = "Keep Friday")))
         val topicId = profile.topic.id
-        val thread = ArchiveThread.fromTurns(topicId, listOf(Turn(marker, "Heard reply", 5)))
+        val thread = ArchiveThread.fromTurns(topicId, listOf(
+            Turn(marker, "Heard reply", 5, usedRecall = true),
+            Turn("ExcludedQuestion", "ExcludedAnswer", privateTurn = true),
+        ))
         try {
             val first = open()
             try {
@@ -62,6 +65,8 @@ class ArchiveRoundTripTest {
                 val restored = requireNotNull(vault.read(topicId))
                 assertEquals(marker, restored.turns.single().question)
                 assertEquals(5, restored.turns.single().heardUntil)
+                assertTrue(restored.turns.single().toTurn().usedRecall)
+                assertFalse(restored.index.any { it.startsWith("excluded") })
                 vault.delete(topicId)
                 assertNull(vault.read(topicId))
                 assertEquals(profile, vault.read())

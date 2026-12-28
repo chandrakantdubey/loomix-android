@@ -26,6 +26,17 @@ class LocalStreamTest {
         }
     }
 
+    @Test fun explicitHistoryIsNeverSilentlyDroppedOnRetry() {
+        var calls = 0
+        withModel(NativeRunner { _, _, _, _, _ -> calls++; byteArrayOf() }) { model ->
+            val outcome = runCatching {
+                model.chunksWithRequiredHistory("", listOf(Turn("Old", "Reply")), "Follow up").toList()
+            }
+            assertTrue(outcome.exceptionOrNull() is ReplyFailure)
+            assertEquals(1, calls)
+        }
+    }
+
     @Test fun splitTokensMatchTheWholeReply() {
         val reply = "  नमस्ते 🌊\n  Welcome back!  "
         withModel(NativeRunner { _, _, _, _, sink ->

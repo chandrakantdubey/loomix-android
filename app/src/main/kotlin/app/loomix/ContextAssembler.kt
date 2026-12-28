@@ -39,6 +39,7 @@ data class RequestSnapshot(
     val overflow: String? = null,
     val retryWithoutHistory: Boolean = false,
     val style: String? = null,
+    val resumed: Boolean = false,
 ) {
     fun userFields(): List<String> = buildList {
         add(name)
@@ -57,6 +58,7 @@ data class RequestSnapshot(
         style?.let { add("Reply style · $it") }
         add("Note · " + (note ?: "Excluded"))
         excerpt?.let { add(it) } ?: add("Plan · Not shared")
+        if (resumed) add("One selected exchange · next message only")
         history.forEach {
             add(it.question)
             add(it.reply)
@@ -126,17 +128,22 @@ internal object ContextAssembler {
         if (state.turns.any { it.playedUntil in 1 until it.reply.length }) {
             omitted += OmittedField("Unplayed speech", "Only heard text can enter later history.")
         }
-        if (state.turns.size > state.contextStart + HISTORY_LIMIT) {
+        if (state.recall == null && state.turns.size > state.contextStart + HISTORY_LIMIT) {
             omitted += OmittedField("Earlier turns", "Only the last three eligible exchanges leave.")
         }
-        if (state.contextStart > 0) {
+        if (state.recall == null && state.contextStart > 0) {
             omitted += OmittedField("Fenced history", "A topic, provider or sharing change ended earlier context.")
         }
-        if (state.archiveTurns.isNotEmpty() && state.contextStart >= state.archiveTurns.size) {
+        if (state.recall == null && state.archiveTurns.isNotEmpty() && state.contextStart >= state.archiveTurns.size) {
             omitted += OmittedField("Retained conversation", "Opening a saved thread does not send it.")
         }
 
-        val history = if (retryWithoutHistory || !topic.valid(now)) {
+        val selection = state.recall
+        val resumed = selection != null && selection.valid(state, now) && !retryWithoutHistory
+        val history = if (selection != null) {
+            omitted += OmittedField("Other exchanges", "Only the reviewed excerpt is selected.")
+            if (resumed) listOf(selection.exchange) else emptyList()
+        } else if (retryWithoutHistory || !topic.valid(now)) {
             if (!topic.valid(now) && state.turns.isNotEmpty()) {
                 omitted += OmittedField("History", "The note expired, so earlier turns stay out.")
             }
@@ -177,7 +184,9 @@ internal object ContextAssembler {
             add(question)
         }
         val assembled = parts.joinToString("\n\n")
-        val overflow = if (assembled.length > REQUEST_CHAR_LIMIT) {
+        val overflow = if (selection != null && !resumed) {
+            "Review the earlier exchange again before continuing."
+        } else if (assembled.length > REQUEST_CHAR_LIMIT) {
             "Shorten your message or turn off the saved note."
         } else null
 
@@ -187,6 +196,7 @@ internal object ContextAssembler {
             route = route,
             name = state.name,
             history = history,
+            resumed = resumed,
             question = assembled,
             style = style,
             original = question,
