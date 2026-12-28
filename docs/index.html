@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loomix: rehearse out loud, in your language</title>
+<meta name="description" content="Loomix is a voice-first AI companion for Android, built on Sarvam. Rehearse interviews, pitches and hard conversations out loud, in Hindi, English and more, and get spoken coaching.">
+<meta property="og:title" content="Loomix: rehearse out loud, in your language">
+<meta property="og:description" content="Speak, get an honest reply in the role you chose, then spoken coaching on what to fix. Built on Sarvam Saaras, 105B and Bulbul.">
+<meta property="og:image" content="https://chandrakantdubey.github.io/loomix-android/assets/session-hindi.jpg">
+<meta name="theme-color" content="#000000">
+<style>
+  :root { --cyan:#6cf6ff; --violet:#b592ff; --ink:#f2f6fc; --soft:#9fb0c4; --line:#16212b; --card:#07090c; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; background:#000; color:var(--ink); font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:var(--cyan); }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
+  nav { display:flex; align-items:center; justify-content:space-between; padding:20px 0; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:.02em; color:var(--ink); text-decoration:none; }
+  .mark { width:28px; height:28px; border-radius:50%; background:radial-gradient(circle at 50% 50%, #fff 0 22%, var(--cyan) 24% 34%, transparent 36%), conic-gradient(from 40deg, var(--cyan), var(--violet), transparent 75%); }
+  nav a.link { color:var(--soft); text-decoration:none; font-size:15px; margin-left:22px; }
+  nav a.link:hover { color:var(--ink); }
+
+  .hero { position:relative; text-align:center; padding:56px 0 24px; overflow:hidden; }
+  .halo { position:absolute; left:50%; top:210px; width:420px; height:420px; transform:translateX(-50%); pointer-events:none; }
+  .halo i { position:absolute; inset:0; border-radius:50%; border:1.5px solid rgba(108,246,255,.35); animation:ripple 4.2s ease-out infinite; }
+  .halo i:nth-child(2) { animation-delay:1.4s; } .halo i:nth-child(3) { animation-delay:2.8s; }
+  @keyframes ripple { from { transform:scale(.55); opacity:.9; } to { transform:scale(1.9); opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { .halo i { animation:none; opacity:.25; } html { scroll-behavior:auto; } }
+  .eyebrow { display:inline-block; font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--cyan); border:1px solid var(--line); border-radius:999px; padding:6px 14px; background:#05080b; }
+  h1 { font-size:clamp(38px,7vw,72px); line-height:1.05; margin:22px auto 18px; max-width:15ch; letter-spacing:-.02em; position:relative; }
+  h1 em { font-style:normal; background:linear-gradient(100deg,var(--cyan),var(--violet)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lead { max-width:640px; margin:0 auto 30px; color:var(--soft); font-size:19px; position:relative; }
+  .cta { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; position:relative; }
+  .btn { display:inline-flex; align-items:center; gap:8px; padding:14px 24px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--ink); text-decoration:none; font-weight:600; transition:transform .15s, border-color .15s; }
+  .btn:hover { transform:translateY(-2px); border-color:var(--cyan); }
+  .btn.primary { background:linear-gradient(100deg,var(--cyan),#8fd6ff); color:#00131a; border-color:transparent; box-shadow:0 0 40px rgba(108,246,255,.28); }
+  .note { color:var(--soft); font-size:14px; margin-top:16px; position:relative; }
+
+  .phones { display:flex; gap:22px; justify-content:center; align-items:flex-start; margin:56px 0 8px; flex-wrap:wrap; position:relative; }
+  figure { margin:0; width:240px; }
+  figure img { display:block; width:100%; border-radius:26px; border:1px solid #1a2631; background:#000; box-shadow:0 0 60px rgba(108,246,255,.12); }
+  figure:nth-child(even) { margin-top:34px; }
+  figcaption { color:var(--soft); font-size:14px; text-align:center; margin-top:12px; }
+
+  section { padding:72px 0 8px; }
+  h2 { font-size:clamp(28px,4.4vw,42px); line-height:1.12; margin:0 0 14px; letter-spacing:-.015em; }
+  .sub { color:var(--soft); max-width:660px; margin:0 0 34px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:22px; }
+  .card h3 { margin:0 0 6px; font-size:19px; }
+  .card p { margin:0; color:var(--soft); font-size:15.5px; }
+  .num { color:var(--cyan); font-weight:700; font-size:14px; letter-spacing:.1em; }
+  table { width:100%; border-collapse:collapse; border:1px solid var(--line); border-radius:16px; overflow:hidden; background:var(--card); }
+  th, td { text-align:left; padding:14px 18px; border-bottom:1px solid var(--line); font-size:15.5px; vertical-align:top; }
+  th { color:var(--cyan); font-weight:600; font-size:13px; letter-spacing:.1em; text-transform:uppercase; }
+  tr:last-child td { border-bottom:0; }
+  code { color:var(--violet); font-size:14px; }
+  .chips { display:flex; flex-wrap:wrap; gap:10px; }
+  .chip { padding:9px 16px; border-radius:999px; border:1px solid var(--line); background:var(--card); font-size:16px; }
+  .chip.ok { border-color:rgba(108,246,255,.5); color:var(--cyan); }
+  .video { position:relative; width:min(360px,100%); aspect-ratio:9/16; margin:0 auto; border-radius:24px; overflow:hidden; border:1px solid #1a2631; box-shadow:0 0 80px rgba(181,146,255,.14); }
+  .video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .steps { counter-reset:s; display:grid; gap:12px; padding:0; list-style:none; max-width:680px; }
+  .steps li { counter-increment:s; position:relative; padding:16px 18px 16px 62px; background:var(--card); border:1px solid var(--line); border-radius:16px; color:var(--soft); }
+  .steps li::before { content:counter(s); position:absolute; left:18px; top:14px; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:linear-gradient(130deg,var(--cyan),var(--violet)); color:#00131a; font-weight:700; }
+  .steps b { color:var(--ink); }
+  footer { margin:80px 0 40px; padding-top:28px; border-top:1px solid var(--line); color:var(--soft); font-size:14.5px; display:flex; flex-wrap:wrap; gap:14px 28px; justify-content:space-between; }
+  footer a { color:var(--soft); }
+  @media (max-width:640px) { nav a.link { display:none; } figure { width:44%; min-width:150px; } figure:nth-child(even) { margin-top:0; } .halo { top:260px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#"><span class="mark"></span> Loomix</a>
+    <div>
+      <a class="link" href="#how">How it works</a>
+      <a class="link" href="#sarvam">Built on Sarvam</a>
+      <a class="link" href="#privacy">Privacy</a>
+      <a class="link" href="https://github.com/chandrakantdubey/loomix-android">GitHub</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="halo" aria-hidden="true"><i></i><i></i><i></i></div>
+    <span class="eyebrow">Voice-first · Android · Built on Sarvam</span>
+    <h1>Rehearse out loud. <em>Walk in ready.</em></h1>
+    <p class="lead">You know what to say in your head. Loomix lets you say it first. Practise an interview, a pitch or a hard conversation by voice, in your own language, then hear honest coaching on what to fix.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/chandrakantdubey/loomix-android/releases/download/v1.2.0/Loomix-1.2.0.apk">Download for Android</a>
+      <a class="btn" href="https://drive.google.com/file/d/1OX11hJVGdOHOcHUMtXt6qa-h-cWIS8rs/view?usp=sharing">Watch the demo</a>
+      <a class="btn" href="https://github.com/chandrakantdubey/loomix-android">View the code</a>
+    </div>
+    <p class="note">Free app. You bring your own Sarvam API key, so usage is billed to your own Sarvam account. Android 8.0 or newer.</p>
+
+    <div class="phones">
+      <figure><img src="assets/home.jpg" alt="The Loomix home screen: the glowing companion portrait, four rehearsal buttons, a microphone and a message box" loading="lazy"><figcaption>Home</figcaption></figure>
+      <figure><img src="assets/session-hindi.jpg" alt="Loomix speaking a reply in Hindi, shown as a caption under the glowing companion portrait" loading="lazy"><figcaption>Hindi</figcaption></figure>
+      <figure><img src="assets/session-marathi.jpg" alt="A Hindi and English reply with the words symmetric and asymmetric encryption" loading="lazy"><figcaption>Hindi and English mixed</figcaption></figure>
+      <figure><img src="assets/session-mixed.jpg" alt="A Marathi reply explaining encryption, with English technical words kept as they are" loading="lazy"><figcaption>Marathi with English terms</figcaption></figure>
+    </div>
+  </header>
+
+  <section id="how">
+    <h2>Practise the conversation before it counts</h2>
+    <p class="sub">Pick a situation, talk, and your companion plays the other side. Tap End and it steps out of the role to coach you, out loud.</p>
+    <div class="grid">
+      <div class="card"><div class="num">INTERVIEW</div><h3>Face a mock interviewer</h3><p>One question at a time, with follow-ups on vague answers.</p></div>
+      <div class="card"><div class="num">PITCH</div><h3>Pitch to a tough listener</h3><p>A fair but skeptical investor or manager who asks sharp questions.</p></div>
+      <div class="card"><div class="num">HARD TALK</div><h3>Say what is hard to say</h3><p>A realistic other person who reacts to your tone as well as your words.</p></div>
+      <div class="card"><div class="num">LANGUAGE</div><h3>Speak a language</h3><p>Conversation at your level, with a corrected sentence when you slip.</p></div>
+      <div class="card"><div class="num">YOUR OWN</div><h3>Describe any situation</h3><p>“Asking my manager for a raise.” Loomix picks the role and stays in it.</p></div>
+      <div class="card"><div class="num">COACHING</div><h3>Pace and filler words</h3><p>Measured from your speech, compared with your last attempt on the same scenario.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>See it work</h2>
+    <p class="sub">A real spoken session on a phone: Hindi, Marathi and English technical words in the same conversation.</p>
+    <div class="video"><iframe src="https://drive.google.com/file/d/1OX11hJVGdOHOcHUMtXt6qa-h-cWIS8rs/preview" title="Loomix demo video" allow="autoplay" loading="lazy" allowfullscreen></iframe></div>
+    <p class="note" style="text-align:center">If the video does not load, <a href="https://drive.google.com/file/d/1OX11hJVGdOHOcHUMtXt6qa-h-cWIS8rs/view?usp=sharing">open it on Google Drive</a>.</p>
+  </section>
+
+  <section id="sarvam">
+    <h2>Built on Sarvam, end to end</h2>
+    <p class="sub">Every part of the voice loop is a Sarvam model, called straight from your phone.</p>
+    <table>
+      <tr><th>Service</th><th>Model</th><th>What it does in Loomix</th></tr>
+      <tr><td>Speech to text</td><td><code>saaras:v4</code></td><td>Hears each answer, detects the language, and returns word timing for pace and filler counts.</td></tr>
+      <tr><td>Chat</td><td><code>sarvam-105b-conversations</code></td><td>Plays the role, remembers the rehearsal and writes the coaching. Also runs calculations and checklists as tools.</td></tr>
+      <tr><td>Text to speech</td><td><code>bulbul:v4-flash</code></td><td>Speaks every reply in a conversational voice for the language, in short pieces so playback starts fast.</td></tr>
+      <tr><td>Translate</td><td>Sarvam Translate</td><td>Translates a phrase when you ask.</td></tr>
+      <tr><td>Language ID</td><td><code>text-lid</code></td><td>Checks that a pasted API key works before saving it.</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Eleven languages, one companion</h2>
+    <p class="sub">Replies and the voice follow the language you speak, or you can fix one in Settings. Hindi, English, Marathi, Gujarati and Punjabi are the ones we have listened to so far.</p>
+    <div class="chips">
+      <span class="chip ok">English</span><span class="chip ok">हिन्दी</span><span class="chip ok">मराठी</span><span class="chip ok">ગુજરાતી</span><span class="chip ok">ਪੰਜਾਬੀ</span>
+      <span class="chip">বাংলা</span><span class="chip">ಕನ್ನಡ</span><span class="chip">മലയാളം</span><span class="chip">ଓଡ଼ିଆ</span><span class="chip">தமிழ்</span><span class="chip">తెలుగు</span>
+    </div>
+  </section>
+
+  <section id="privacy">
+    <h2>Your key, your phone</h2>
+    <div class="grid">
+      <div class="card"><h3>No server</h3><p>Loomix has no backend. Requests go from your phone to Sarvam over HTTPS.</p></div>
+      <div class="card"><h3>Key stays encrypted</h3><p>Your key is checked, then encrypted with a hardware-backed Android Keystore key.</p></div>
+      <div class="card"><h3>Mic only when you ask</h3><p>The microphone runs only inside a voice session you start. No passive listening.</p></div>
+      <div class="card"><h3>Your history is yours</h3><p>Rehearsal results are stored encrypted on the phone, and one tap deletes them.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Get started in a minute</h2>
+    <ol class="steps">
+      <li><b>Download</b> the APK above and install it. Android may ask you to allow installs from your browser.</li>
+      <li><b>Add your key.</b> Create a key in the <a href="https://indus.sarvam.ai/key-management">Sarvam dashboard</a>, paste it in Loomix and tap Save and connect.</li>
+      <li><b>Pick a rehearsal</b> and tap the microphone. Tap End when you are done to hear your coaching.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <div>Loomix · an open project built for the Sarvam Year-End Hackathon.</div>
+    <div><a href="https://github.com/chandrakantdubey/loomix-android">Source</a> · <a href="https://github.com/chandrakantdubey/loomix-android/releases/latest">Releases</a> · <a href="https://github.com/chandrakantdubey/loomix-android/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/chandrakantdubey/loomix-android/blob/main/docs/verification.md">What is tested</a></div>
+  </footer>
+</div>
+</body>
+</html>
