@@ -20,9 +20,6 @@ class CompanionModel(app: Application) : AndroidViewModel(app) {
     private val vault = Vault(app)
     val conversation = Conversation(viewModelScope, access, vault)
 
-    init {
-        viewModelScope.launch(Dispatchers.IO) { runCatching { access.prepare() } }
-    }
 }
 
 class MainActivity : ComponentActivity() {

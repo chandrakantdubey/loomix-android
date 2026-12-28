@@ -5,49 +5,53 @@ import android.content.pm.ApplicationInfo
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
-import java.security.KeyPairGenerator
 import java.security.KeyStore
-import java.security.spec.MGF1ParameterSpec
 import javax.crypto.Cipher
-import javax.crypto.spec.OAEPParameterSpec
-import javax.crypto.spec.PSource
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
+/** Holds the user's own Sarvam key, encrypted with an Android Keystore key that never leaves the phone. */
 class DeviceAccess(context: Context) {
     internal val settings = Settings(context.applicationContext)
     internal val directory = context.filesDir
     internal val debug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
-    private val token = File(directory, "sarvam.bin")
-    private val alias = "loomix.sarvam"
+    private val token = File(directory, "sarvam.key")
+    private val alias = "loomix.sarvam.key"
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
-    fun prepare() {
-        if (!debug) return
-        val public = store().getCertificate(alias)?.publicKey ?: KeyPairGenerator
-            .getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore").run {
-                initialize(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_DECRYPT)
-                    .setKeySize(2048)
-                    .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA1)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
-                    .build())
-                generateKeyPair().public
-            }
-        File(directory, "device.der").writeBytes(public.encoded)
+    private fun secret(): SecretKey {
+        (store().getKey(alias, null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build())
+            generateKey()
+        }
     }
 
-    private val instructions = File(directory, "companion.txt")
-    internal fun hasPersona() = instructions.length() > 0
-    fun persona() = instructions.takeIf { it.isFile }?.readText().orEmpty()
+    fun available() = token.length() > 28
 
-    fun available() = debug && token.length() == 256L
+    fun save(key: String) {
+        val clean = key.trim()
+        require(clean.length in 8..190 && clean.none { it.isWhitespace() || it.code > 126 })
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, secret()) }
+        val sealed = cipher.iv + cipher.doFinal(clean.toByteArray())
+        val temporary = File(directory, "sarvam.key.new")
+        temporary.writeBytes(sealed)
+        check(temporary.renameTo(token))
+    }
 
     fun open(): Sarvam {
         check(available())
-        val cipher = Cipher.getInstance("RSA/ECB/OAEPPadding")
-        cipher.init(Cipher.DECRYPT_MODE, store().getKey(alias, null),
-            OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT))
-        return Sarvam(cipher.doFinal(token.readBytes()).decodeToString(), persona())
+        val bytes = token.readBytes()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            .apply { init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, bytes, 0, 12)) }
+        return Sarvam(cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString(), DEFAULT_PERSONA)
     }
 
-    fun remove() = token.delete()
+    fun remove() = !token.exists() || token.delete()
 }

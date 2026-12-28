@@ -4,8 +4,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 
-internal enum class PanelType { Name, Workspace, Plan, Compare, Voice, Listen, Settings, Reply, SavedPlan, CreatePlan }
+internal enum class PanelType { Name, Workspace, Plan, Compare, Voice, Listen, Settings, Reply, SavedPlan, CreatePlan, Key }
 
 @Composable
 internal fun ConversationPanel(
@@ -54,7 +55,7 @@ internal fun ConversationPanel(
             }
         }
         PanelType.Reply -> ReplyPanel(state, conversation, close)
-        PanelType.Settings -> PreferencesPanel(conversation, state.preferences, close)
+        PanelType.Settings -> PreferencesPanel(conversation, state.preferences, open, close)
         PanelType.Listen -> Panel("Hear this reply", close) {
             val context = LocalContext.current
             val turn = state.turns.lastOrNull()
@@ -71,18 +72,35 @@ internal fun ConversationPanel(
         PanelType.Voice -> Panel("Talk with your companion", close) {
             Label("Speech clips go to Saaras, text goes to Sarvam 105B and replies go to Bulbul for playback. Voice uses your Sarvam credits.")
             Label("Speak over a reply to interrupt. Mute pauses the microphone. Leaving the app ends the session.", color = Soft)
+            state.rehearsal?.let { Label("Rehearsing · $it. Say hello and your companion starts. Tap End for coaching.", color = Mint) }
             if (state.direct) {
                 Label("Your companion’s name and up to three recent exchanges go with each message.", color = Soft)
                 if (state.toolsEnabled) Label("Tools are on. An excerpt of your transcript may go to Sarvam Translate.", color = Mint)
                 Action("Start talking", Modifier.fillMaxWidth(), primary = true, onClick = startVoice)
-            } else if (conversation.access?.available() == true) {
-                Label("Connect to Sarvam with the phone key, then start the microphone.", color = Soft)
-                state.error?.let { Label(it, color = Apricot) }
-                Action("Connect Sarvam", Modifier.fillMaxWidth(), primary = true, enabled = !state.pending) {
-                    conversation.direct(tools = true)
-                }
             } else {
-                Label("Voice needs a personal Sarvam key on this phone. Follow the USB setup in the README.")
+                Label("Voice needs your own Sarvam API key.", color = Soft)
+                Action("Add your Sarvam key", Modifier.fillMaxWidth(), primary = true) { open(PanelType.Key) }
+            }
+        }
+        PanelType.Key -> Panel("Connect your Sarvam key", close) {
+            val links = LocalUriHandler.current
+            var key by remember { mutableStateOf("") }
+            var busy by remember { mutableStateOf(false) }
+            var problem by remember { mutableStateOf<String?>(null) }
+            Label("Loomix runs on your own Sarvam account, so conversations are billed to you and nobody else.")
+            Label("The key is checked with Sarvam, then encrypted with a key that stays in this phone's secure hardware. It is never sent anywhere except Sarvam.", color = Soft)
+            Field(key, { key = it.take(190); problem = null }, "Paste your Sarvam API key", maxLines = 1, secret = true)
+            problem?.let { Label(it, color = Apricot) }
+            Action(if (busy) "Checking…" else "Save and connect", Modifier.fillMaxWidth(), primary = true,
+                enabled = key.isNotBlank() && !busy) {
+                busy = true
+                conversation.connectKey(key) { error ->
+                    busy = false
+                    if (error == null) { key = ""; close() } else problem = error
+                }
+            }
+            Action("Get a key from Sarvam", Modifier.fillMaxWidth()) {
+                links.openUri("https://indus.sarvam.ai/key-management")
             }
         }
         PanelType.Name -> Panel("What should I answer to?", close) {
@@ -90,7 +108,7 @@ internal fun ConversationPanel(
             var sound by remember { mutableStateOf(state.profile.pronunciation) }
             Label("I’m an AI companion. Your chosen name is saved on this phone. You can change it anytime.", color = Soft)
             Field(name, { if (it.length <= 32) name = it }, "Companion name", maxLines = 1)
-            if (conversation.access?.debug == true) {
+            if (conversation.access?.available() == true) {
                 Field(sound, { if (it.length <= 48) sound = it }, "Pronunciation (optional)", maxLines = 1)
                 Label("When a reply includes my name, voice reads this spelling instead. It goes to Bulbul with the spoken text.", color = Soft)
             }

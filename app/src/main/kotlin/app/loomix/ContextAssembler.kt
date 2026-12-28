@@ -2,6 +2,7 @@ package app.loomix
 
 internal const val REQUEST_CHAR_LIMIT = 1200
 internal const val HISTORY_LIMIT = 3
+internal const val REHEARSAL_HISTORY_LIMIT = 12
 internal const val CLOUD_OUTPUT_TOKENS = 512
 
 enum class RequestRoute { Off, Direct }
@@ -109,7 +110,8 @@ internal object ContextAssembler {
         if (state.turns.any { it.playedUntil in 1 until it.reply.length }) {
             omitted += OmittedField("Unplayed speech", "Only heard text can enter later history.")
         }
-        if (state.turns.size > state.contextStart + HISTORY_LIMIT) {
+        val limit = if (state.rehearsal != null) REHEARSAL_HISTORY_LIMIT else HISTORY_LIMIT
+        if (state.turns.size > state.contextStart + limit) {
             omitted += OmittedField("Earlier turns", "Only the last three eligible exchanges leave.")
         }
         if (state.contextStart > 0) {
@@ -125,7 +127,7 @@ internal object ContextAssembler {
             }
             emptyList()
         } else {
-            state.turns.drop(state.contextStart).takeLast(HISTORY_LIMIT).mapNotNull(Turn::forContext)
+            state.turns.drop(state.contextStart).takeLast(limit).mapNotNull(Turn::forContext)
         }
 
         val grant = state.stepGrant

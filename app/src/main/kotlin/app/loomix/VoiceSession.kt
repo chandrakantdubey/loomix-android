@@ -437,8 +437,7 @@ class VoiceSession internal constructor(
         val spoken = state.profile.spokenText(part)
         val lang = when {
             state.preferences.language != "auto" -> state.preferences.language
-            spoken.any { it in '\u0900'..'\u097F' } -> "hi-IN"
-            else -> "en-IN"
+            else -> Tongue.fromText(spoken, speech.detectedLanguage()).code
         }
         val id = generation
         val (bytes, elapsed) = measureSpeech(clock) {

@@ -56,6 +56,7 @@ data class ConversationState(
     val stepGrant: StepGrant? = null,
     val submittedEdit: SavedPlan? = null,
     val privateNext: Boolean = false,
+    val rehearsal: String? = null,
 ) {
     // Reconnecting, changing providers or revoking shared context fences off earlier replies.
     val canReadAloud get() = direct && !pending && turns.size > contextStart &&
@@ -320,6 +321,7 @@ class Conversation(
 
     fun configure(value: Preferences) {
         current.value = current.value.copy(preferences = value)
+        (generator as? Sarvam)?.language = value.language
         scope.launch {
             runCatching { access?.settings?.save(value) }
                 .onFailure { voiceError("Couldn’t save settings on this phone.") }
@@ -535,9 +537,63 @@ class Conversation(
         attach(provider, tools)
     }
 
+    /** Checks a pasted key with Sarvam, stores it encrypted on this phone and connects. Reports an error or null. */
+    fun connectKey(key: String, done: (String?) -> Unit) {
+        val device = access ?: return done("Keys can't be stored on this device.")
+        scope.launch {
+            val failure = withContext(Dispatchers.IO) {
+                runCatching {
+                    Sarvam(key.trim(), DEFAULT_PERSONA).check()
+                    device.save(key)
+                }.exceptionOrNull()
+            }
+            ensureActive()
+            if (failure == null) {
+                direct(tools = true)
+                done(null)
+            } else done(when (failure) {
+                is ReplyFailure -> failure.detail
+                is IllegalArgumentException -> "That doesn't look like a Sarvam API key."
+                is IOException -> "Can't reach Sarvam. Check your connection."
+                else -> "Couldn't save the key on this phone."
+            })
+        }
+    }
+
+    internal fun beginRehearsal(scenario: Scenario) {
+        val api = generator as? Sarvam ?: return
+        stop()
+        api.stats.reset()
+        api.scenario = scenario.brief
+        current.value = current.value.copy(rehearsal = scenario.title, contextStart = current.value.turns.size,
+            error = null, stepGrant = null)
+    }
+
+    /** Leaves the role and asks for spoken coaching based on what was said and the measured pace. */
+    fun finishRehearsal() {
+        val api = generator as? Sarvam
+        val old = current.value
+        if (old.rehearsal == null) return
+        if (api == null || old.turns.size <= old.contextStart) {
+            api?.scenario = null
+            current.value = old.copy(rehearsal = null)
+            return
+        }
+        api.scenario = coachBrief(api.stats.summary())
+        current.value = old.copy(draft = "Coach me on that rehearsal.", error = null)
+        send()
+        scope.launch {
+            request?.join()
+            api.scenario = null
+            api.stats.reset()
+            current.value = current.value.copy(rehearsal = null)
+        }
+    }
+
     internal fun attach(provider: Generator, tools: Boolean = false) {
         stop()
         generator = provider
+        (provider as? Sarvam)?.language = current.value.preferences.language
         current.value = current.value.copy(
             assisted = true,
             direct = true,

@@ -1,23 +1,31 @@
 # Loomix
 
-Loomix is a voice-first AI companion for Android, built on Sarvam. Name it, talk to it, and it answers aloud in English or Hindi.
+Loomix is a voice-first AI companion for Android, built on [Sarvam](https://www.sarvam.ai). Name it, talk to it, and rehearse the conversations that matter. It listens and answers aloud in 11 Indian languages and English.
 
-It uses four Sarvam services: Saaras for speech recognition, Sarvam 105B for conversation, Bulbul for spoken replies and Sarvam Translate for translation. Nothing runs on the phone except voice detection, calculations and your saved plans. A Sarvam API key is required.
+**Bring your own key.** Loomix has no server and no shared key. You paste your own Sarvam API key into the app, and usage is billed to your Sarvam account. Get a key at the [Sarvam dashboard](https://indus.sarvam.ai/key-management).
 
-The companion portrait stays in view above the conversation. Its eyes follow your finger, it leans in as you speak and it moves its jaw with the sound of its reply.
+## Download
+
+Get the signed APK from the [latest release](https://github.com/chandrakantdubey/loomix-android/releases/latest). Android 8.0 or newer. Open the app, tap **Add your Sarvam key**, paste the key and tap **Save and connect**.
 
 ## What it does
 
-- **Talk.** Start a voice session once. Loomix transcribes each turn after you finish speaking, replies aloud and listens again. Speak over it or tap to interrupt. You can also type.
-- **Plan.** Ask for a plan and Sarvam 105B can return an interactive checklist. Edit steps, mark them done, and save one plan per conversation on the phone.
-- **Ask about one step.** Select a saved step and ask for a rewrite. Only that excerpt joins the next message, and only after you confirm. A suggested rewrite shows both versions before you apply it.
-- **Calculate and translate.** With tools on, arithmetic runs on the phone and translation goes to Sarvam Translate.
-- **Check in.** Schedule one reminder for an unfinished step. The notification keeps the details private.
+- **Rehearse.** Choose Interview, Pitch, Hard conversation or Speak a language. Your companion plays the other side by voice, remembers the whole rehearsal, and when you tap **End** it coaches you aloud. Coaching includes your speaking pace and filler words, measured from Saaras word timestamps.
+- **Talk.** Start a voice session once. Loomix transcribes each turn, replies aloud and listens again. Speak over it to interrupt.
+- **Speak your language.** Replies follow the language you speak, or you can pick one in Settings: English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil or Telugu.
+- **Plan.** Ask for a plan and get an interactive checklist. Save one plan per conversation on the phone, ask about a single step, and set one private reminder.
+- **Calculate and translate.** Arithmetic runs on the phone. Translation uses Sarvam Translate.
 
-Saved plans and the companion's name are encrypted on the phone. Drafts and unsaved checklist edits last for the session.
+The companion portrait follows your finger, leans in as you speak, moves its jaw with its voice and shows a halo that ripples while it listens, sweeps while it thinks and swells while it speaks.
 
-## Build
+## Sarvam services used
 
-The personal debug build is the only build that can reach Sarvam. The unsigned release build requests neither internet nor microphone access.
+| Service | Model | Used for |
+|---|---|---|
+| Speech to text | `saaras:v4` | Your spoken turns, detected language, word timestamps |
+| Chat | `sarvam-105b-conversations` | Conversation, role play, coaching, tools |
+| Text to speech | `bulbul:v4-flash` | Spoken replies in 11 languages |
+| Translate | Sarvam Translate | Translation tool |
+| Language identification | `text-lid` | Checking that a pasted key works |
 
-See [setup](docs/setup.md) for build, test and key provisioning, [SECURITY.md](SECURITY.md) for what leaves the phone, and [verification](docs/verification.md) for what has been checked and what has not.
+See [setup](docs/setup.md) to build from source, [SECURITY.md](SECURITY.md) for what leaves the phone, and [verification](docs/verification.md) for what has been tested.

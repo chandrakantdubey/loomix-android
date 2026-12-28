@@ -13,12 +13,26 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "1.0.0"
+    }
+
+    // Release signing reads a keystore outside the repository from the environment.
+    val keystore = System.getenv("LOOMIX_KEYSTORE")
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("LOOMIX_STORE_PASSWORD")
+            keyAlias = System.getenv("LOOMIX_KEY_ALIAS")
+            keyPassword = System.getenv("LOOMIX_KEY_PASSWORD")
+        }
     }
 
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
+        release {
+            if (keystore != null) signingConfig = signingConfigs.getByName("release")
+        }
     }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = libs.versions.composeCompiler.get() }

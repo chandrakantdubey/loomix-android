@@ -27,6 +27,23 @@ class Sarvam(private val key: String, private val persona: String) : ToolGenerat
         .readTimeout(35, TimeUnit.SECONDS)
         .build()
 
+    /** Reply language preference: "auto" or a BCP-47 code from [Tongue]. */
+    @Volatile var language: String = "auto"
+    /** Rehearsal or coaching brief appended to the system prompt, or null. */
+    @Volatile var scenario: String? = null
+    @Volatile var lastLanguage: String? = null
+    internal val stats = RehearsalStats()
+
+    /** Confirms the key with Sarvam's language-identification endpoint. Throws [ReplyFailure] on a bad key. */
+    suspend fun check() {
+        try {
+            post("text-lid", JSONObject().put("input", "Hello").jsonBody())
+        } catch (failure: ReplyFailure) {
+            if (failure.detail.startsWith("Sarvam credits")) return
+            throw failure
+        }
+    }
+
     override suspend fun reply(name: String, history: List<Turn>, question: String): String =
         chunks(name, history, question).fold(StringBuilder()) { answer, text -> answer.append(text) }
             .toString().trim()
@@ -48,7 +65,8 @@ class Sarvam(private val key: String, private val persona: String) : ToolGenerat
         }
 
     internal fun messages(name: String, history: List<Turn>, question: String, tools: Boolean = false) =
-        sarvamMessages(persona, name, history, question, tools)
+        sarvamMessages(persona + "\n" + languageRule(language) + (scenario?.let { "\n$it" } ?: ""),
+            name, history, question, tools)
 
     private fun stream(messages: JSONArray, tools: Boolean, editAllowed: Boolean = false): Flow<ChatPiece> = callbackFlow {
         val body = JSONObject()
@@ -87,6 +105,7 @@ class Sarvam(private val key: String, private val persona: String) : ToolGenerat
         when (code) {
             200 -> Unit
             401, 403 -> throw ReplyFailure("Sarvam denied access. Check your key.")
+            402 -> throw ReplyFailure("Sarvam credits are used up. Add credits in your Sarvam dashboard.")
             429 -> throw ReplyFailure("Sarvam request limit reached.")
             else -> throw ReplyFailure("Sarvam could not complete this request ($code).")
         }

@@ -5,6 +5,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -92,7 +95,7 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Header(state, { open(PanelType.Name) }, { open(PanelType.Settings) })
+            Header(state, { open(PanelType.Name) }, { open(PanelType.Settings) }, { open(PanelType.Key) })
             if (panel == null && (state.saving || state.privateNext)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
@@ -187,10 +190,21 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                                         }
                                         Action(if (voice.phase == VoicePhase.Muted) "Resume" else "Mute",
                                             onClick = conversation.voice::mute)
-                                        Action("End") { conversation.voice.end() }
+                                        Action("End") {
+                                            conversation.voice.end()
+                                            conversation.finishRehearsal()
+                                        }
                                     }
                                 } else if (!state.pending) {
-                                    CompanionActions(conversation.access?.debug == true, compact || engaged, ::open)
+                                    if (state.rehearsal != null) {
+                                        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Label("Rehearsal · ${state.rehearsal}", Modifier.weight(1f), Mint, size = 14, lines = 1)
+                                            Action("Continue") { open(PanelType.Voice) }
+                                            Action("Coach me", primary = true, onClick = conversation::finishRehearsal)
+                                        }
+                                    }
+                                    CompanionActions(conversation.access?.available() == true, compact || engaged, ::open)
                                 }
                                 state.stepGrant?.takeIf { it.confirmed }?.let { grant ->
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -213,7 +227,7 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
 }
 
 @Composable
-private fun Header(state: ConversationState, name: () -> Unit, settings: () -> Unit) {
+private fun Header(state: ConversationState, name: () -> Unit, settings: () -> Unit, key: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).heightIn(min = 48.dp)
@@ -230,14 +244,16 @@ private fun Header(state: ConversationState, name: () -> Unit, settings: () -> U
             Label(state.name.ifBlank { "Loomix" }, Modifier.padding(horizontal = 9.dp), size = 20,
                 bold = true, lines = 1)
         }
-        Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+        Row(Modifier.heightIn(min = 48.dp).clip(CircleShape)
+            .clickable(enabled = !state.direct, role = Role.Button, onClickLabel = "Add your Sarvam key", onClick = key)
+            .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             val color = if (state.direct) Mint else Soft
             Box(Modifier.size(7.dp).background(color, CircleShape))
             Label(when {
                 state.toolsEnabled -> "Sarvam + tools"
                 state.direct -> "Sarvam"
-                else -> "Needs key"
+                else -> "Add key"
             }, Modifier.padding(start = 7.dp), color, size = 14, lines = 1)
         }
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = settings)
@@ -306,13 +322,33 @@ private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelT
         if (resume != null) {
             PlanFocus(state, chat) { open(PanelType.SavedPlan) }
         } else if (offerName) {
-            Label("I’m your AI companion.", color = Soft, size = 16, center = true)
-            Label("What will you call me?", size = 24, bold = true, center = true)
-            Rename("Choose a name") { open(PanelType.Name) }
+            if (chat.access?.available() != true) {
+                Label("Your voice companion for rehearsing and thinking out loud.", color = Soft, size = 16, center = true)
+                Label("Connect your Sarvam account", size = 24, bold = true, center = true)
+                Action("Add your Sarvam key", Modifier.padding(top = 10.dp), primary = true) { open(PanelType.Key) }
+            } else {
+                Label("I’m your AI companion.", color = Soft, size = 16, center = true)
+                Label("What will you call me?", size = 24, bold = true, center = true)
+                Rename("Choose a name") { open(PanelType.Name) }
+            }
         } else {
             Label("What’s on your mind?", size = 24, bold = true, center = true)
-            Label(if (state.direct) "Tap the microphone and just talk." else "Install a personal Sarvam key to talk.",
-                Modifier.padding(top = 4.dp), Soft, size = 15, center = true)
+            if (state.direct) {
+                Label("Tap the microphone and just talk, or rehearse something.", Modifier.padding(top = 4.dp),
+                    Soft, size = 15, center = true)
+                Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Scenario.entries.forEach { scenario ->
+                        Action(scenario.title) {
+                            chat.beginRehearsal(scenario)
+                            open(PanelType.Voice)
+                        }
+                    }
+                }
+            } else {
+                Label("Add your Sarvam key to talk.", Modifier.padding(top = 4.dp), Soft, size = 15, center = true)
+                Action("Add your Sarvam key", Modifier.padding(top = 10.dp), primary = true) { open(PanelType.Key) }
+            }
         }
     }
 }
@@ -324,7 +360,7 @@ private fun Composer(
     Field(state.draft, conversation::edit, "Write a message", readOnly = state.pending) {
         when {
             state.pending -> Action("Stop", onClick = conversation::stop)
-            !state.direct -> Label("Needs key", color = Soft, size = 14)
+            !state.direct -> Label("Add key", color = Soft, size = 14)
             else -> {
                 val enabled = state.draft.isNotBlank()
                 Box(Modifier.size(48.dp).clip(CircleShape).background(if (enabled) Mint else Line)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -66,7 +67,7 @@ internal fun Choices(vararg labels: Pair<String, Boolean>, select: (Int) -> Unit
 }
 
 @Composable
-internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, close: () -> Unit) {
+internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, open: (PanelType) -> Unit, close: () -> Unit) {
     Panel("Settings", close) {
         Label("Appearance")
         Choices("Hologram" to prefs.portrait, "Illustrated" to !prefs.portrait) {
@@ -80,14 +81,15 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, close: () 
         Choices("Standard" to !prefs.largerText, "Larger" to prefs.largerText) {
             chat.configure(prefs.copy(largerText = it == 1))
         }
-        if (chat.access?.debug == true) {
-            Label("Voice")
-            Label("Playback language and speed apply to the next spoken reply.", color = Soft)
-            val languages = listOf("auto", "en-IN", "hi-IN")
-            Choices("Auto" to (prefs.language == "auto"), "English" to (prefs.language == "en-IN"),
-                "हिन्दी" to (prefs.language == "hi-IN")) {
+        if (chat.access?.available() == true) {
+            Label("Language")
+            Label("Auto answers in the language you speak. Or pick one for replies and the voice.", color = Soft)
+            val languages = listOf("auto") + Tongue.entries.map { it.code }
+            Choices(*(listOf("Auto" to (prefs.language == "auto")) +
+                Tongue.entries.map { it.label to (prefs.language == it.code) }).toTypedArray()) {
                 chat.configure(prefs.copy(language = languages[it]))
             }
+            Label("Voice speed")
             val rates = listOf(85, 100, 115)
             Choices("0.85×" to (prefs.speed == 85), "1×" to (prefs.speed == 100), "1.15×" to (prefs.speed == 115)) {
                 chat.configure(prefs.copy(speed = rates[it]))
@@ -97,11 +99,13 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, close: () 
         Label("Privacy")
         Label("Spoken turns go to Sarvam. Voice ends when you leave Loomix.", color = Soft)
         val device = chat.access
+        Action(if (device?.available() == true) "Replace Sarvam key" else "Add your Sarvam key") { open(PanelType.Key) }
         if (device?.available() == true) {
-            Action(if (chat.state.value.toolsEnabled) "Turn off tools" else "Enable tools") {
-                chat.direct(tools = !chat.state.value.toolsEnabled)
+            val tools = chat.state.collectAsState().value.toolsEnabled
+            Action(if (tools) "Turn off tools" else "Enable tools") {
+                chat.direct(tools = !tools)
             }
-            Action("Remove key from phone") {
+            Action("Remove my key from this phone") {
                 chat.disable()
                 if (!device.remove()) chat.voiceError("Couldn’t remove the phone key.")
                 close()

@@ -11,6 +11,8 @@ import org.json.JSONObject
 interface Speech {
     suspend fun transcribe(audio: ShortArray): String
     suspend fun synthesize(text: String, language: String, speed: Double): ByteArray
+    /** Language Saaras heard in the latest clip, when known. */
+    fun detectedLanguage(): String? = null
 }
 
 // Duration only. Callers must not log transcript, synthesis text, or audio bytes.
@@ -54,15 +56,29 @@ class SarvamSpeech(private val api: Sarvam) : Speech {
         val request = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", "turn.wav", wave(audio).toRequestBody("audio/wav".toMediaType()))
             .addFormDataPart("model", "saaras:v4")
-            .addFormDataPart("mode", "codemix")
+            .addFormDataPart("mode", if (rehearsing) "verbatim" else "codemix")
             .addFormDataPart("language_code", "unknown")
+            .apply { if (rehearsing) addFormDataPart("timestamp_granularity", "word") }
             .build()
-        return api.post("speech-to-text", request).optString("transcript").trim()
+        val response = api.post("speech-to-text", request)
+        api.lastLanguage = response.optString("language_code").takeIf { it.isNotBlank() && it != "null" }
+        val transcript = response.optString("transcript").trim()
+        if (rehearsing) response.optJSONArray("words")?.let { list ->
+            val words = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+            val begin = words.firstNotNullOfOrNull { it.optDouble("start").takeIf { v -> !v.isNaN() } }
+            val end = words.lastOrNull { !it.optDouble("end").isNaN() }?.optDouble("end")
+            api.stats.add(words.map { it.optString("text") }, if (begin != null && end != null) end - begin else 0.0)
+        }
+        return transcript
     }
+
+    private val rehearsing get() = api.scenario != null
+
+    override fun detectedLanguage() = api.lastLanguage
 
     override suspend fun synthesize(text: String, language: String, speed: Double): ByteArray {
         val json = JSONObject().put("text", text).put("language_code", language)
-            .put("model", "bulbul:v4-flash").put("speaker", "simran_en_customer")
+            .put("model", "bulbul:v4-flash").put("speaker", (Tongue.of(language) ?: Tongue.English).speaker)
             .put("speech_sample_rate", 16000).put("output_audio_codec", "linear16")
             .put("pace", speed)
         val audio = api.post("text-to-speech", json.jsonBody()).optJSONArray("audios")
