@@ -23,7 +23,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ConversationFeed(
     state: ConversationState, voice: VoiceState, history: Boolean, toggle: () -> Unit, work: () -> Unit,
-    listen: () -> Unit, editPlan: (Turn, List<String>, Set<Int>) -> Unit,
+    listen: () -> Unit, editPlan: (Turn, List<String>, Set<Int>) -> Unit, act: (CardAction) -> Unit = {},
+    newChat: () -> Unit = {},
 ) {
     val last = state.turns.lastOrNull()
     val size = if (state.preferences.largerText) 21 else 18
@@ -34,6 +35,9 @@ internal fun ConversationFeed(
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label(if (thread) "Conversation" else state.name.ifBlank { "Companion" },
                     Modifier.weight(1f), Mint, size = 15, bold = true, lines = 1)
+                if (!voice.active) Label("New chat", Modifier.clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = newChat)
+                    .padding(horizontal = 12.dp, vertical = 13.dp), Mint, size = 15)
                 Label(if (thread) "Latest" else "History", Modifier.clip(CircleShape)
                     .clickable(role = Role.Button, onClick = toggle)
                     .padding(horizontal = 12.dp, vertical = 13.dp), Soft, size = 15)
@@ -47,7 +51,7 @@ internal fun ConversationFeed(
                     val turn = state.turns[index]
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Label(turn.question, color = Soft, size = 15)
-                        turn.workspace?.let { ToolOutput(it, null) }
+                        turn.workspace?.let { ToolOutput(it, null, act) }
                         if (turn.workspace !is WorkspaceCard.Translation) Label(turn.reply, size = size)
                         Spacer(Modifier.fillMaxWidth().height(1.dp).background(Line))
                     }
@@ -70,7 +74,7 @@ internal fun ConversationFeed(
                         if (state.toolActivity != null) Mint else Bright, size = if (voice.active) size + 2 else size,
                         center = voice.active)
                     if (!voice.playbackOnly && (voice.phase == VoicePhase.Speaking || voice.phase == VoicePhase.Preparing)) {
-                        last?.workspace?.takeUnless { it is WorkspaceCard.Translation }?.let { ToolOutput(it, null) }
+                        last?.workspace?.takeUnless { it is WorkspaceCard.Translation }?.let { ToolOutput(it, null, act) }
                     }
                 }
                 else -> {
@@ -81,7 +85,7 @@ internal fun ConversationFeed(
                             val checked = plan.completed
                             editPlan(last, plan.steps, if (index in checked) checked - index else checked + index)
                         }
-                        ToolOutput(card, change)
+                        ToolOutput(card, change, act)
                     }
                     if (last.workspace !is WorkspaceCard.Translation) {
                         Label(last.reply, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, size = size)
@@ -107,7 +111,7 @@ internal fun ConversationFeed(
 }
 
 @Composable
-private fun ToolOutput(card: WorkspaceCard, toggle: ((Int) -> Unit)?) {
+private fun ToolOutput(card: WorkspaceCard, toggle: ((Int) -> Unit)?, act: (CardAction) -> Unit = {}) {
     Column(Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(22.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (card) {
@@ -130,6 +134,7 @@ private fun ToolOutput(card: WorkspaceCard, toggle: ((Int) -> Unit)?) {
                 Label(card.label, color = Mint, size = 14)
                 Label(card.title, bold = true, size = 19)
                 card.lines.take(6).forEach { Label(it, color = Soft, size = 15) }
+                card.action?.let { action -> Action(action.label, Modifier.fillMaxWidth(), primary = true) { act(action) } }
                 card.links.take(5).forEach { link ->
                     Label("↗ ${link.title}", Modifier.fillMaxWidth().heightIn(min = 44.dp)
                         .clickable(role = Role.Button, onClickLabel = "Open source") { links.openUri(link.url) }

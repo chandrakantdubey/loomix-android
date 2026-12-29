@@ -101,7 +101,7 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Header(state, { open(PanelType.Settings) }, { open(PanelType.Key) })
+            Header(state, { open(PanelType.Settings) }, { open(PanelType.Key) }, { open(PanelType.Library) })
             if (panel == null && (state.saving || state.privateNext)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
@@ -170,7 +170,9 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                                             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                                                 ConversationFeed(state, voice, expanded, { expanded = !expanded },
                                                     { open(PanelType.Reply) }, { open(PanelType.Listen) },
-                                                    conversation::updatePlan)
+                                                    conversation::updatePlan,
+                                                    act = { action -> performCardAction(context, conversation, action, ::open) },
+                                                    newChat = { expanded = false; conversation.clearTurns() })
                                             }
                                         }
                                         !compact || resumePlan(state) != null -> Greeting(state, conversation, ::open)
@@ -233,7 +235,7 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
 }
 
 @Composable
-private fun Header(state: ConversationState, settings: () -> Unit, key: () -> Unit) {
+private fun Header(state: ConversationState, settings: () -> Unit, key: () -> Unit, library: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
             .clickable(enabled = !state.direct, role = Role.Button, onClickLabel = "Add your Sarvam key", onClick = key)
@@ -246,6 +248,10 @@ private fun Header(state: ConversationState, settings: () -> Unit, key: () -> Un
                 state.direct -> "Sarvam"
                 else -> "Add key"
             }, Modifier.padding(start = 8.dp), color, size = 14, lines = 1)
+        }
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = library)
+            .semantics { contentDescription = "Library" }, contentAlignment = Alignment.Center) {
+            Glyph(Icons.Rounded.Menu, Soft)
         }
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = settings)
             .semantics { contentDescription = "Settings" }, contentAlignment = Alignment.Center) {
@@ -322,11 +328,24 @@ private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelT
                 Label("Tap the microphone and just talk, or rehearse something.", Modifier.padding(top = 4.dp),
                     Soft, size = 15, center = true)
                 RehearsalChips(state, chat, open)
+                RecentChats(chat)
             } else {
                 Label("Add your Sarvam key to talk.", Modifier.padding(top = 4.dp), Soft, size = 15, center = true)
                 Action("Add your Sarvam key", Modifier.padding(top = 10.dp), primary = true) { open(PanelType.Key) }
             }
         }
+    }
+}
+
+/** The last few conversations, one tap to carry on. */
+@Composable
+private fun RecentChats(chat: Conversation) {
+    val items by chat.book.items.collectAsState()
+    val recent = items.filter { it.kind == ItemKind.CHAT }.sortedByDescending { it.updatedAt }.take(3)
+    if (recent.isEmpty()) return
+    Label("Pick up where you left off", Modifier.padding(top = 16.dp), Soft, size = 13)
+    Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        recent.forEach { item -> Action(clip(item.title, 26)) { chat.continueChat(item) } }
     }
 }
 

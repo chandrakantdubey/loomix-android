@@ -50,7 +50,14 @@ internal val translationLanguages = mapOf(
     "en-IN" to "English", "hi-IN" to "Hindi", "ta-IN" to "Tamil", "te-IN" to "Telugu",
     "bn-IN" to "Bengali", "mr-IN" to "Marathi", "kn-IN" to "Kannada", "ml-IN" to "Malayalam",
     "gu-IN" to "Gujarati", "pa-IN" to "Punjabi", "od-IN" to "Odia",
+    // Sarvam-Translate also covers these.
+    "as-IN" to "Assamese", "brx-IN" to "Bodo", "doi-IN" to "Dogri", "kok-IN" to "Konkani", "ks-IN" to "Kashmiri",
+    "mai-IN" to "Maithili", "mni-IN" to "Manipuri", "ne-IN" to "Nepali", "sa-IN" to "Sanskrit", "sat-IN" to "Santali",
+    "sd-IN" to "Sindhi", "ur-IN" to "Urdu",
 )
+
+/** The languages Mayura handles, which is the only model with a casual, spoken style. */
+internal val mayuraLanguages = setOf("en-IN", "hi-IN", "ta-IN", "te-IN", "bn-IN", "mr-IN", "kn-IN", "ml-IN", "gu-IN", "pa-IN", "od-IN")
 
 private val operators = mapOf("add" to "+", "subtract" to "−", "multiply" to "×", "divide" to "÷")
 
@@ -75,7 +82,13 @@ internal fun workspaceSchemas(editAllowed: Boolean = false, info: Boolean = true
             .put("items", string().put("maxLength", 180)))
     define("translate_text", "Translate an exact excerpt from the current user message when translation is requested. Copy text verbatim.",
         "text" to string().put("maxLength", 1000), "source" to options(translationLanguages.keys),
-        "target" to options(translationLanguages.keys))
+        "target" to options(translationLanguages.keys),
+        "style" to options(listOf("formal", "casual")))
+    // The style is optional. Formal is the default.
+    schemas.getJSONObject(schemas.length() - 1).getJSONObject("function").getJSONObject("parameters").let { parameters ->
+        val required = parameters.getJSONArray("required")
+        parameters.put("required", JSONArray((0 until required.length()).map { required.getString(it) }.filter { it != "style" }))
+    }
     if (info) {
         fun lookupField(max: Int = 200) = string().put("maxLength", max)
         define("web_search", "Search the web for current or factual information the user asks about. Use for anything that may have changed recently.",
@@ -165,14 +178,19 @@ internal suspend fun runTool(
             WorkspaceCard.Plan(field(args.opt("title"), 72), steps)
         }
         "translate_text" -> {
-            requireKeys("text", "source", "target")
+            val styled = args.has("style")
+            if (args.length() != (if (styled) 4 else 3) || !listOf("text", "source", "target").all(args::has)) invalid()
+            val style = if (styled) field(args.opt("style"), 8) else "formal"
+            if (style != "formal" && style != "casual") invalid()
             val text = field(args.opt("text"), 1000)
-            val source = field(args.opt("source"), 5)
-            val target = field(args.opt("target"), 5)
+            val source = field(args.opt("source"), 8)
+            val target = field(args.opt("target"), 8)
             if (text !in original || source !in translationLanguages || target !in translationLanguages ||
                 source == target) invalid()
             currentCoroutineContext().ensureActive()
-            val result = translate(JSONObject().put("model", "sarvam-translate:v1").put("mode", "formal")
+            val casual = style == "casual" && source in mayuraLanguages && target in mayuraLanguages
+            val result = translate(JSONObject().put("model", if (casual) "mayura:v1" else "sarvam-translate:v1")
+                .put("mode", if (casual) "modern-colloquial" else "formal")
                 .put("input", text).put("source_language_code", source).put("target_language_code", target))
             WorkspaceCard.Translation(source, target, text, field(result, 4000))
         }
@@ -198,7 +216,7 @@ private fun activityLabel(name: String) = when (name) {
     "remember" -> "Remembering that"
     "search_library" -> "Searching your library"
     "set_reminder", "set_timer", "list_reminders", "cancel_reminder" -> "Setting that up"
-    "add_calendar_event", "open_maps", "share_text", "delete_item" -> "Preparing that"
+    "add_calendar_event", "open_maps", "share_text", "delete_item", "show_library" -> "Preparing that"
     else -> invalid()
 }
 

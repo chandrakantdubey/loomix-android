@@ -13,6 +13,9 @@ Get the signed APK from the [latest release](https://github.com/chandrakantdubey
 - **Rehearse.** Choose Interview, Pitch, Hard conversation or Speak a language. Your companion plays the other side by voice, remembers the whole rehearsal, and when you tap **End** it coaches you aloud. Coaching includes your speaking pace and filler words, measured from Saaras word timestamps.
 - **Talk.** Start a voice session once. Loomix transcribes each turn, replies aloud and listens again. Speak over it to interrupt.
 - **Speak your language.** Replies follow the language you speak, or you can pick one in Settings: English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil or Telugu.
+- **Ask anything current.** Weather, news, a quick fact from Wikipedia, currency rates, the time in another city and web search with sources, all by voice. Web search is live with an optional free Tavily key.
+- **Keep what matters.** Say "save this plan", "note that down", "save our chat" or "remember my interview is Friday". Everything lands in the **Library**: saved items, recent chats, what Loomix remembers about you and your rehearsals. Search it, share it, continue a chat or delete it.
+- **Get things done.** Reminders and timers in your own words, a prefilled calendar event, directions in Maps, and sharing a note to any app. Anything that sends, opens or deletes waits for your tap.
 - **Plan.** Ask for a plan and get an interactive checklist. Save one plan per conversation on the phone, ask about a single step, and set one private reminder.
 - **Calculate and translate.** Arithmetic runs on the phone. Translation uses Sarvam Translate.
 

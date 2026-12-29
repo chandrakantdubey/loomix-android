@@ -10,6 +10,28 @@ Loomix has no backend. You paste your own Sarvam API key and every request goes 
 
 The app requests internet, microphone, notification and audio-routing permissions. Cleartext traffic is disabled.
 
+## Lookups and the internet
+
+Asking about weather, news, facts, rates or the web sends your question's key words to the service that answers it, from your phone. Nothing goes through a Loomix server. Turn every lookup off with **Settings → Internet off**.
+
+| Tool | Service | What is sent |
+|---|---|---|
+| Weather and time zone | Open-Meteo | The place name |
+| Facts | Wikipedia | The topic |
+| News | Google News RSS | The topic and country |
+| Currency | Frankfurter (European Central Bank rates) | Two currency codes |
+| Web search without a key | DuckDuckGo instant answers, Wikipedia and Google News | The search words |
+| Web search with a key | Tavily | The search words and your Tavily key |
+| Read a link | The site you named | A plain request for that page |
+
+Only public https addresses are opened. Pages are read as text, capped in size, and never given cookies. What a web page says is treated as data: the model is told not to follow instructions inside it, and a web result cannot make Loomix remember something about you.
+
+## Library and reminders
+
+Notes, plans, saved chats, recent chats and remembered facts are stored in one file on the phone, encrypted with an Android Keystore key. Recent chats keep the last 30 conversations and can be switched off or cleared in **Library → Chats**. Remembered facts, today's date, your home city (typed in Settings, never read from GPS) and the names of your saved notes are sent with requests so the companion can use them. The names help Saaras recognise your words. Reminder text is kept in the app's private storage and shows only as "Reminder" on a locked screen.
+
+Sharing, opening Maps, adding to the calendar and deleting always wait for your tap.
+
 ## Information sent
 
 A text request contains the companion name, a built-in behavior prompt, the current message and up to three prior exchanges from the current conversation (up to twelve during a rehearsal). Saved notes, saved plans, unsent drafts and structured cards are not included. **Ask about this step** can add one previewed step excerpt after you confirm. That grant lasts one send and fails if the plan or connection changes.

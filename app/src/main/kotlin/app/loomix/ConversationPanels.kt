@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 
-internal enum class PanelType { Name, Workspace, Plan, Compare, Voice, Listen, Settings, Reply, SavedPlan, CreatePlan, Key, Custom, History, SearchKey }
+internal enum class PanelType { Name, Workspace, Plan, Compare, Voice, Listen, Settings, Reply, SavedPlan, CreatePlan, Key, Custom, History, SearchKey, Library }
 
 @Composable
 internal fun ConversationPanel(
@@ -70,6 +70,7 @@ internal fun ConversationPanel(
                 Action("Add your Sarvam key", Modifier.fillMaxWidth(), primary = true) { open(PanelType.Key) }
             }
         }
+        PanelType.Library -> LibraryPanel(conversation, open, close)
         PanelType.SearchKey -> Panel("Add a web search key", close) {
             val links = LocalUriHandler.current
             var key by remember { mutableStateOf("") }

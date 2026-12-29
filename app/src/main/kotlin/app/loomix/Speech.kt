@@ -59,6 +59,10 @@ class SarvamSpeech(private val api: Sarvam) : Speech {
             .addFormDataPart("mode", if (rehearsing) "verbatim" else "codemix")
             .addFormDataPart("language_code", "unknown")
             .apply { if (rehearsing) addFormDataPart("timestamp_granularity", "word") }
+            .apply {
+                val terms = api.keyterms.take(50)
+                if (terms.isNotEmpty()) addFormDataPart("keyterms", org.json.JSONArray(terms).toString())
+            }
             .build()
         val response = api.post("speech-to-text", request)
         api.lastLanguage = response.optString("language_code").takeIf { it.isNotBlank() && it != "null" }

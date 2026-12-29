@@ -252,3 +252,39 @@ class LibraryConversationTest {
         assertFalse(api.contextLine().contains("Friday"))
     }
 }
+
+class ReturnTest {
+    private class Echo : Generator {
+        override suspend fun reply(name: String, history: List<Turn>, question: String) = "Echo: $question"
+    }
+
+    @Test fun comingBackAfterAWhileStartsCleanButKeepsTheChatInTheLibrary() = runBlocking {
+        val chat = Conversation(this) { Echo() }
+        chat.connect()
+        chat.edit("Plan my week"); chat.send(); yield(); yield()
+        assertEquals(1, chat.state.value.turns.size)
+        chat.startFresh()
+        assertTrue(chat.state.value.turns.isEmpty())
+        assertEquals("Plan my week", chat.book.items.value.single().title)
+    }
+
+    @Test fun aRehearsalInProgressIsNotWipedOnReturn() = runBlocking {
+        val api = Sarvam("test-key-123", DEFAULT_PERSONA)
+        val chat = Conversation(this) { api }
+        chat.useDirect(api, tools = false)
+        chat.beginRehearsal(Scenario.Interview)
+        chat.startFresh()
+        assertEquals("Interview", chat.state.value.rehearsal)
+        chat.finishRehearsal()
+    }
+
+    @Test fun historyIsGroupedByDay() {
+        val zone = java.time.ZoneId.of("UTC")
+        val now = java.time.ZonedDateTime.of(2026, 12, 29, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
+        fun at(days: Long) = now - days * 86_400_000L
+        assertEquals("Today", dayGroup(at(0), now, zone))
+        assertEquals("Yesterday", dayGroup(at(1), now, zone))
+        assertEquals("This week", dayGroup(at(4), now, zone))
+        assertEquals("December 2026", dayGroup(at(10), now, zone))
+    }
+}

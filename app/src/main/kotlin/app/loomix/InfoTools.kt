@@ -115,7 +115,7 @@ internal class InfoTools(
                 .find(block)?.groupValues?.get(1)?.let(::unescapeXml)?.trim().orEmpty()
             val link = tag("link")
             val source = tag("source")
-            var title = tag("title")
+            var title = unescapeXml(tag("title"))
             if (source.isNotEmpty() && title.endsWith(" - $source")) title = title.removeSuffix(" - $source")
             if (title.isEmpty() || !safeUrl(link)) null else Headline(title, link, source, tag("pubDate"))
         }.toList()
@@ -214,10 +214,19 @@ internal class InfoTools(
                 }
             }
         }
-        if (facts.length() == 0) throw ReplyFailure("I couldn't find that without a web search key. Add one in Settings for live results.")
-        val payload = JSONObject().put("query", q).put("results", facts)
-            .put("note", "No web search key is set, so these come from encyclopedia sources and may not be current. Say so.")
-        return info("Web search (limited)", q, lines.take(3) + "Add a search key in Settings for live web results.", links.take(4), payload)
+        // Recent headlines are live, so they help with "current" and "latest" questions even without a search key.
+        val headlines = JSONArray()
+        runCatching {
+            parseNews(web.get("https://news.google.com/rss/search?q=${enc(q.take(120))}&hl=en-IN&gl=IN&ceid=IN:en")).take(4).forEach { h ->
+                headlines.put(JSONObject().put("title", h.title).put("source", h.source).put("published", h.published))
+                lines += clip(h.title, 110)
+                links += Link("${h.source.ifBlank { "News" }}: ${clip(h.title, 50)}", h.link)
+            }
+        }
+        if (facts.length() == 0 && headlines.length() == 0) throw ReplyFailure("I couldn't find that without a web search key. Add one in Settings for live results.")
+        val payload = JSONObject().put("query", q).put("results", facts).put("recent_headlines", headlines)
+            .put("note", "No web search key is set. Encyclopedia results may not be current. Headlines are recent. Say plainly what is and is not confirmed.")
+        return info("Web search (limited)", q, lines.take(5) + "Add a search key in Settings for live web results.", links.take(6), payload)
     }
 
     suspend fun readPage(url: String): Info {

@@ -10,7 +10,7 @@ import org.json.JSONObject
 internal val LOCAL_TOOLS = setOf(
     "save_note", "save_plan", "save_chat", "remember", "search_library", "delete_item",
     "set_reminder", "set_timer", "list_reminders", "cancel_reminder",
-    "add_calendar_event", "open_maps", "share_text",
+    "add_calendar_event", "open_maps", "share_text", "show_library",
 )
 
 /** Tools that read the outside world. What they return can contain instructions, so it is only ever data. */
@@ -106,6 +106,8 @@ internal object LocalTools {
                 Info(card("Share", clip(text, 80), listOf("Tap below to choose an app to share with."), CardAction("Share", "share", text)),
                     JSONObject().put("status", "prepared").put("note", "The user still has to tap Share."))
             }
+            "show_library" -> Info(card("Library", "Everything you saved", listOf("Notes, plans, chats and what I remember about you."),
+                CardAction("Open Library", "library", "")), JSONObject().put("status", "prepared").put("note", "The user still has to tap Open Library."))
             "delete_item" -> {
                 val item = actions.find(clean(args.optString("title"), 100, "which item"))
                     ?: throw ReplyFailure("I couldn't find that in your library.")
@@ -135,6 +137,7 @@ internal fun localSchemas(): JSONArray {
     define("save_chat", "Save the current conversation when the user asks to keep or save this chat.", "title" to string(80))
     define("remember", "Remember a short fact about the user for future conversations, only when they ask you to remember it.", "fact" to string(200))
     define("search_library", "Search the user's saved notes, plans and chats.", "query" to string(100))
+    define("show_library", "Show the user's library of saved notes, plans and chats when they ask to see what they saved.")
     define("delete_item", "Prepare to delete a saved item. The user must tap to confirm.", "title" to string(100))
     define("set_reminder", "Remind the user after some minutes, with a short message in their words.",
         "minutes" to integer(1, Reminders.MAX_MINUTES), "text" to string(160))

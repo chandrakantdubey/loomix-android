@@ -22,6 +22,8 @@ class CompanionModel(app: Application) : AndroidViewModel(app) {
 
 }
 
+internal const val FRESH_AFTER_MS = 2 * 60 * 1000L
+
 class MainActivity : ComponentActivity() {
     private val model: CompanionModel by viewModels()
     private val reminder = mutableStateOf<StepTarget?>(null)
@@ -44,9 +46,25 @@ class MainActivity : ComponentActivity() {
         reminder.value = CheckIn.consume(this, token)
     }
 
+    private var leftAt = 0L
+
     override fun onPause() {
         model.conversation.voice.end()
         super.onPause()
+    }
+
+    override fun onStop() {
+        leftAt = android.os.SystemClock.elapsedRealtime()
+        super.onStop()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // A short trip to another app keeps the conversation. A longer one starts clean.
+        if (leftAt != 0L && android.os.SystemClock.elapsedRealtime() - leftAt > FRESH_AFTER_MS) {
+            model.conversation.startFresh()
+        }
+        leftAt = 0L
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

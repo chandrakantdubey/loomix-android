@@ -31,6 +31,12 @@ export LOOMIX_KEYSTORE=/path/to/keystore.jks LOOMIX_STORE_PASSWORD=... LOOMIX_KE
 
 In **Settings**, choose **Enable tools** so Sarvam 105B can request one action per turn: a calculation, a checklist or a translation through [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text). With tools on, the first reply waits for the model's tool decision. To change a saved step, tap its text, choose **Ask about this step → Include this step**, and ask for a rewrite. **Review change** shows both versions.
 
+## Lookups, search and the Library
+
+Weather, news, facts, currency and time need no key. For live web search, add a free Tavily key in **Settings → Add search key** (https://app.tavily.com). Without it, search uses Wikipedia, encyclopedia answers and recent headlines and says so. Set your home city in Settings for "weather" and "what time is it" without naming a place, and turn the internet off there to disable every lookup.
+
+Say "save this plan", "note that down", "save our chat" or "remember that…" and the item appears in the **Library** (the menu icon next to Settings). Recent chats are kept automatically, last 30, and can be switched off. Open any item to read it, share it, continue a chat or delete it. Coming back after more than two minutes shows the home screen again, and your last chat waits under "Pick up where you left off".
+
 ## Voice
 
 The phone detects speech locally and sends each finished utterance (up to 25 seconds) to Saaras. The reply streams from 105B and is spoken in short segments through Bulbul. Speak over playback or tap **Tap to interrupt**. Voice ends when you leave Loomix. In Settings, **Language** picks Auto or one of 11 languages, and **Voice speed** adjusts pace.

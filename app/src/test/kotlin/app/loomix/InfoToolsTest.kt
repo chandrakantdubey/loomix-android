@@ -90,12 +90,15 @@ class InfoToolsTest {
         val web = FakeWeb(mapOf(
             "api.duckduckgo.com" to """{"AbstractText":"Sarvam AI is a company.","AbstractURL":"https://en.wikipedia.org/wiki/Sarvam_AI","AbstractSource":"Wikipedia"}""",
             "en.wikipedia.org/w/rest.php" to """{"pages":[{"key":"Sarvam_AI"}]}""",
-            "en.wikipedia.org/api/rest_v1" to """{"title":"Sarvam AI","extract":"Sarvam AI is an Indian company."}"""))
+            "en.wikipedia.org/api/rest_v1" to """{"title":"Sarvam AI","extract":"Sarvam AI is an Indian company."}""",
+            "news.google.com/rss" to RSS))
         val info = tools(web).search("sarvam ai")
+        assertEquals(2, info.payload.getJSONArray("recent_headlines").length())
+        assertTrue(info.card.links.any { it.title.startsWith("The Hindu") })
         assertEquals("Web search (limited)", info.card.label)
         assertTrue(info.payload.getString("note").contains("may not be current"))
         assertTrue(info.card.lines.last().contains("Add a search key"))
-        val empty = runCatching { tools(FakeWeb(mapOf("duckduckgo" to "{}", "rest.php" to """{"pages":[]}"""))).search("zzzz") }.exceptionOrNull()
+        val empty = runCatching { tools(FakeWeb(mapOf("duckduckgo" to "{}", "rest.php" to """{"pages":[]}""", "news.google.com" to "<rss></rss>"))).search("zzzz") }.exceptionOrNull()
         assertTrue((empty as ReplyFailure).detail.contains("search key"))
     }
 
@@ -205,5 +208,50 @@ class ToolChainTest {
         api.internet = false
         val failure = runCatching { api.lookup(call("c", "get_weather", """{"place":"Pune"}""")) }.exceptionOrNull()
         assertEquals("Internet lookups are off in Settings.", (failure as ReplyFailure).detail)
+    }
+}
+
+class TranslationStyleTest {
+    private fun call(json: String) = ChatPiece.Call("c1", "translate_text", json)
+
+    @Test fun formalIsTheDefaultAndUsesSarvamTranslate() = runBlocking {
+        var sent: JSONObject? = null
+        val card = runTool(call("""{"text":"Hello","source":"en-IN","target":"hi-IN"}"""), "Translate Hello") { sent = it; "नमस्ते" } as WorkspaceCard.Translation
+        assertEquals("sarvam-translate:v1", sent!!.getString("model"))
+        assertEquals("formal", sent!!.getString("mode"))
+        assertEquals("नमस्ते", card.translated)
+    }
+
+    @Test fun casualUsesMayuraWhenBothLanguagesAreSupportedAndFallsBackOtherwise() = runBlocking {
+        var sent: JSONObject? = null
+        runTool(call("""{"text":"Hello","source":"en-IN","target":"hi-IN","style":"casual"}"""), "Hello") { sent = it; "हाय" }
+        assertEquals("mayura:v1", sent!!.getString("model"))
+        assertEquals("modern-colloquial", sent!!.getString("mode"))
+        runTool(call("""{"text":"Hello","source":"en-IN","target":"ur-IN","style":"casual"}"""), "Hello") { sent = it; "ہیلو" }
+        assertEquals("sarvam-translate:v1", sent!!.getString("model"))
+        assertEquals("formal", sent!!.getString("mode"))
+    }
+
+    @Test fun allTwentyTwoLanguagesAreAcceptedAndBadStylesAreNot() = runBlocking {
+        assertEquals(23, translationLanguages.size)
+        for (code in listOf("kok-IN", "sat-IN", "mni-IN")) {
+            runTool(call("""{"text":"Hi","source":"en-IN","target":"$code"}"""), "Hi") { "x" }
+        }
+        assertTrue(runCatching { runTool(call("""{"text":"Hi","source":"en-IN","target":"hi-IN","style":"rude"}"""), "Hi") { "x" } }.isFailure)
+        assertTrue(runCatching { runTool(call("""{"text":"Hi","source":"en-IN","target":"hi-IN","extra":"1"}"""), "Hi") { "x" } }.isFailure)
+    }
+
+    @Test fun styleIsOptionalInTheSchema() {
+        val schemas = workspaceSchemas()
+        val translate = (0 until schemas.length()).map { schemas.getJSONObject(it).getJSONObject("function") }
+            .first { it.getString("name") == "translate_text" }.getJSONObject("parameters")
+        assertTrue(translate.getJSONObject("properties").has("style"))
+        assertEquals(3, translate.getJSONArray("required").length())
+    }
+
+    @Test fun keytermsGoToSaarasAsAJsonArray() {
+        val api = Sarvam("test-key-123", DEFAULT_PERSONA)
+        api.keyterms = listOf("Mira", "Ask manager for raise")
+        assertEquals(2, api.keyterms.size)
     }
 }

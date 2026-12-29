@@ -136,7 +136,17 @@ class Conversation(
     }
 
     init {
-        book.onChange = { (generator as? Sarvam)?.facts = book.facts() }
+        book.onChange = {
+            (generator as? Sarvam)?.facts = book.facts()
+            refreshKeyterms()
+        }
+    }
+
+    /** Gives Saaras the companion's name and the user's saved titles so it spells them right. */
+    private fun refreshKeyterms() {
+        val titles = book.items.value.filter { !it.auto && (it.kind == ItemKind.NOTE || it.kind == ItemKind.PLAN) }.map { it.title }
+        (generator as? Sarvam)?.keyterms = (listOf(current.value.name) + titles)
+            .map { it.trim().take(64) }.filter { it.isNotEmpty() }.distinct().take(30)
     }
 
     private var lastNoted: List<Pair<String, String>> = emptyList()
@@ -343,6 +353,16 @@ class Conversation(
         val profile = current.value.profile
         val others = profile.topics.filterNot { it.id == profile.active }.ifEmpty { listOf(Topic("Home")) }
         select(profile.copy(topics = others, active = others.first().id), forget = true)
+    }
+
+    /**
+     * Returning to the app after a while shows the home screen, not the last conversation.
+     * The conversation is already in the library, and a rehearsal in progress is left alone.
+     */
+    fun startFresh() {
+        val state = current.value
+        if (state.pending || state.turns.isEmpty() || state.rehearsal != null || voice.state.value.active) return
+        clearTurns()
     }
 
     fun clearTurns() {
@@ -563,6 +583,7 @@ class Conversation(
         if (name.length > 32 || pronunciation.length > 48) return
         persist(current.value.profile.copy(name = name.trim(),
             pronunciation = if (name.isBlank()) "" else pronunciation.trim()))
+        refreshKeyterms()
     }
 
     fun edit(text: String) {
@@ -716,6 +737,7 @@ class Conversation(
             it.applyPreferences(current.value.preferences)
             it.facts = book.facts()
             it.actions = localActions
+            refreshKeyterms()
         }
         current.value = current.value.copy(
             assisted = true,
