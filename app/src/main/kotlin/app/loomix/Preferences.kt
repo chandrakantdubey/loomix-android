@@ -33,6 +33,7 @@ data class Preferences(
     val difficulty: String = "realistic",
     val internet: Boolean = true,
     val city: String = "",
+    val recentChats: Boolean = true,
 )
 
 private val Context.settings by preferencesDataStore("preferences")
@@ -48,13 +49,14 @@ internal class Settings(private val context: Context) {
     private val difficulty = stringPreferencesKey("difficulty")
     private val internet = booleanPreferencesKey("internet")
     private val city = stringPreferencesKey("homeCity")
+    private val recentChats = booleanPreferencesKey("recentChats")
 
     suspend fun load(): Preferences {
         val values = context.settings.data.first()
         return Preferences(Detail.entries.find { it.name == values[detail] } ?: Detail.Auto,
             values[portrait] ?: true, values[still] ?: false,
             values[speed] ?: 100, values[language] ?: "auto", values[larger] ?: false, values[skipNaming] ?: false,
-            values[difficulty] ?: "realistic", values[internet] ?: true, values[city] ?: "")
+            values[difficulty] ?: "realistic", values[internet] ?: true, values[city] ?: "", values[recentChats] ?: true)
     }
 
     suspend fun save(value: Preferences) {
@@ -69,6 +71,7 @@ internal class Settings(private val context: Context) {
             it[difficulty] = value.difficulty
             it[internet] = value.internet
             it[city] = value.city
+            it[recentChats] = value.recentChats
         }
     }
 }

@@ -18,9 +18,15 @@ sealed interface WorkspaceCard {
     data class Translation(
         val source: String, val target: String, val original: String, val translated: String,
     ) : WorkspaceCard
-    /** Facts from a lookup, with the sources they came from. */
-    data class Info(val label: String, val title: String, val lines: List<String>, val links: List<Link>) : WorkspaceCard
+    /** Facts from a lookup or a confirmation of something done, with sources and an optional tap-to-confirm action. */
+    data class Info(
+        val label: String, val title: String, val lines: List<String>, val links: List<Link>,
+        val action: CardAction? = null,
+    ) : WorkspaceCard
 }
+
+/** A button on a card. Nothing happens until the user taps it. */
+data class CardAction(val label: String, val kind: String, val text: String, val extra: String = "")
 
 sealed interface ReplyPiece {
     data class Text(val value: String) : ReplyPiece
@@ -48,7 +54,7 @@ internal val translationLanguages = mapOf(
 
 private val operators = mapOf("add" to "+", "subtract" to "−", "multiply" to "×", "divide" to "÷")
 
-internal fun workspaceSchemas(editAllowed: Boolean = false, info: Boolean = true): JSONArray {
+internal fun workspaceSchemas(editAllowed: Boolean = false, info: Boolean = true, local: Boolean = true): JSONArray {
     val schemas = JSONArray()
     fun string() = JSONObject().put("type", "string")
     fun options(values: Collection<String>) = string().put("enum", JSONArray(values))
@@ -83,6 +89,10 @@ internal fun workspaceSchemas(editAllowed: Boolean = false, info: Boolean = true
         define("exchange_rate", "Convert an amount between two currencies using today's rate. Use three-letter codes.",
             "from" to string().put("maxLength", 3), "to" to string().put("maxLength", 3), "amount" to string().put("maxLength", 18))
         define("get_time", "Get the current local date and time in a city or time zone.", "place" to lookupField(100))
+    }
+    if (local) {
+        val extra = localSchemas()
+        for (i in 0 until extra.length()) schemas.put(extra.get(i))
     }
     return schemas
 }
@@ -184,6 +194,11 @@ private fun activityLabel(name: String) = when (name) {
     "lookup" -> "Looking it up"
     "exchange_rate" -> "Checking the rate"
     "get_time" -> "Checking the time"
+    "save_note", "save_plan", "save_chat" -> "Saving to your library"
+    "remember" -> "Remembering that"
+    "search_library" -> "Searching your library"
+    "set_reminder", "set_timer", "list_reminders", "cancel_reminder" -> "Setting that up"
+    "add_calendar_event", "open_maps", "share_text", "delete_item" -> "Preparing that"
     else -> invalid()
 }
 
@@ -206,6 +221,7 @@ internal fun toolConversation(
     translate: suspend (JSONObject) -> String,
 ): Flow<ReplyPiece> = flow {
     var round = 0
+    var webUsed = false
     while (true) {
         if (round >= MAX_TOOL_ROUNDS) {
             request(messages, false).collect { part ->
@@ -232,11 +248,27 @@ internal fun toolConversation(
         }
         currentCoroutineContext().ensureActive()
         emit(ReplyPiece.Working(activityLabel(call.name)))
-        if (call.name in INFO_TOOLS) {
-            val lookup = info?.invoke(call) ?: invalid()
+        if (call.name in INFO_TOOLS || call.name in LOCAL_TOOLS) {
+            val runner = info ?: invalid()
+            if (call.name == "remember" && webUsed) {
+                // A web page must not be able to plant a lasting fact about the user.
+                record(messages, call, JSONObject().put("error", "Facts from the web are not saved. Ask the user to say it themselves."))
+                round++
+                continue
+            }
+            val outcome = try {
+                runner(call)
+            } catch (failure: ReplyFailure) {
+                if (failure.fatal) throw failure
+                // Let the model explain a failed lookup in the user's language.
+                record(messages, call, JSONObject().put("error", failure.detail))
+                round++
+                continue
+            }
             currentCoroutineContext().ensureActive()
-            emit(ReplyPiece.Result(lookup.card))
-            record(messages, call, lookup.payload)
+            if (call.name in WEB_TOOLS) webUsed = true
+            emit(ReplyPiece.Result(outcome.card))
+            record(messages, call, outcome.payload)
             round++
             continue
         }

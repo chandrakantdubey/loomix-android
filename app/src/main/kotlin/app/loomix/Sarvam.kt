@@ -37,6 +37,9 @@ class Sarvam(private val key: String, private val persona: String) : ToolGenerat
     @Volatile var searchKey: String? = null
     @Volatile var homeCity: String = ""
     @Volatile var internet: Boolean = true
+    /** Things the user asked the companion to remember. */
+    @Volatile var facts: List<String> = emptyList()
+    @Volatile internal var actions: LocalActions? = null
     internal var web: Fetcher = Web()
     private val lookups = InfoTools(web = object : Fetcher {
         override suspend fun get(url: String, headers: Map<String, String>) = web.get(url, headers)
@@ -52,13 +55,18 @@ class Sarvam(private val key: String, private val persona: String) : ToolGenerat
     /** Today's date and time and the user's home city, so answers about "today" are right. */
     internal fun contextLine(now: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): String {
         val stamp = now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", java.util.Locale.ENGLISH))
-        return "Right now it is $stamp (${now.zone.id})." + (homeCity.takeIf { it.isNotBlank() }?.let { " The user's home city is $it." } ?: "")
+        return "Right now it is $stamp (${now.zone.id})." +
+            (homeCity.takeIf { it.isNotBlank() }?.let { " The user's home city is $it." } ?: "") +
+            (facts.takeIf { it.isNotEmpty() }?.let { " Things the user asked you to remember: " + it.joinToString("; ") + "." } ?: "")
     }
 
     internal suspend fun lookup(call: ChatPiece.Call): Info {
+        if (call.arguments.length > 8192) throw ReplyFailure("That request was too long.")
+        val args = try { JSONObject(call.arguments) } catch (_: JSONException) { throw ReplyFailure("I couldn’t validate that request. Try rephrasing it.") }
+        if (call.name in LOCAL_TOOLS) {
+            return LocalTools.run(call.name, args, actions ?: throw ReplyFailure("That isn't available right now."))
+        }
         if (!internet) throw ReplyFailure("Internet lookups are off in Settings.")
-        if (call.arguments.length > 4096) throw ReplyFailure("That lookup request was too long.")
-        val args = try { JSONObject(call.arguments) } catch (_: JSONException) { throw ReplyFailure("I couldn’t validate that lookup. Try rephrasing it.") }
         return lookups.run(call.name, args)
     }
 
@@ -101,7 +109,7 @@ class Sarvam(private val key: String, private val persona: String) : ToolGenerat
             .put("model", "sarvam-105b-conversations").put("messages", messages)
             .put("max_tokens", 512).put("reasoning_effort", JSONObject.NULL)
             .put("stream", true)
-        if (tools) body.put("tools", workspaceSchemas(editAllowed, info = internet)).put("tool_choice", "auto")
+        if (tools) body.put("tools", workspaceSchemas(editAllowed, info = internet, local = actions != null)).put("tool_choice", "auto")
             .put("parallel_tool_calls", false)
         val call = request("v2/chat/completions", body.jsonBody())
         call.enqueue(object : Callback {

@@ -100,6 +100,58 @@ class Conversation(
     private var factory: (() -> Generator)? = null
     private var request: Job? = null
     val voice = VoiceSession(scope, this)
+    internal val book = LibraryBook(scope, access?.let { SealedLibraryStorage(it) })
+    private var sessionId = java.util.UUID.randomUUID().toString()
+    private var sessionTurns = 0
+
+    private fun chatPairs(turns: List<Turn>) = turns.filter { !it.privateTurn && it.reply.isNotBlank() }
+        .map { it.question to it.reply }
+
+    private val localActions = object : LocalActions {
+        override fun saveNote(title: String, text: String) = book.add(ItemKind.NOTE, title, text)
+        override fun savePlan(title: String, steps: List<String>) =
+            book.add(ItemKind.PLAN, title, steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n"))
+        override fun saveChat(title: String): LibraryItem {
+            val pairs = chatPairs(current.value.turns)
+            if (pairs.isEmpty()) throw ReplyFailure("There's nothing to save from this chat yet.")
+            book.upsertChat(sessionId, title, pairs)
+            book.keep(sessionId)
+            book.rename(sessionId, title)
+            return book.get(sessionId)!!
+        }
+        override fun remember(fact: String): LibraryItem {
+            val facts = book.items.value.filter { it.kind == ItemKind.FACT }
+            facts.firstOrNull { it.body.equals(fact, ignoreCase = true) }?.let { return it }
+            if (facts.size >= LibraryLimits.FACTS) throw ReplyFailure("I'm already remembering ${LibraryLimits.FACTS} things. Remove one in Library first.")
+            return book.add(ItemKind.FACT, fact.take(40), fact)
+        }
+        override fun search(query: String) = book.search(query)
+        override fun find(text: String) = book.findByTitle(text)
+        override fun remind(minutes: Int, text: String): Reminders.Reminder {
+            val device = access ?: throw ReplyFailure("Reminders aren't available here.")
+            return Reminders.schedule(device.appContext, minutes, text)
+        }
+        override fun reminders(): List<Reminders.Reminder> = access?.let { Reminders.list(it.appContext) } ?: emptyList()
+        override fun cancelReminder(id: String) = access?.let { Reminders.cancel(it.appContext, id) } ?: false
+    }
+
+    init {
+        book.onChange = { (generator as? Sarvam)?.facts = book.facts() }
+    }
+
+    private var lastNoted: List<Pair<String, String>> = emptyList()
+
+    /** Keeps a copy of the conversation in the library so the user can come back to it, unless they turned that off. */
+    private fun noteTurns() {
+        val state = current.value
+        val turns = state.turns
+        if (turns.isEmpty() || turns.size < sessionTurns) sessionId = java.util.UUID.randomUUID().toString()
+        sessionTurns = turns.size
+        val pairs = chatPairs(turns)
+        if (pairs.isEmpty() || !state.preferences.recentChats || state.pending || pairs == lastNoted) return
+        lastNoted = pairs
+        book.upsertChat(sessionId, pairs.first().first.lineSequence().first().take(60), pairs)
+    }
 
     private data class Session(val turns: List<Turn>, val draft: String, val contextStart: Int)
     private val parked = mutableMapOf<String, Session>()
@@ -297,6 +349,7 @@ class Conversation(
         stop()
         current.value = current.value.copy(turns = emptyList(), contextStart = 0,
             draft = "", error = null, stepGrant = null)
+        noteTurns()
     }
 
     fun saveReplyStyle(topicId: String, style: ReplyStyle) {
@@ -495,6 +548,7 @@ class Conversation(
             }
             current.value = state.copy(turns = turns + updated, error = null, privateNext = false)
             entry = updated
+            noteTurns()
         }
 
         fun played(part: String) {
@@ -604,6 +658,16 @@ class Conversation(
             error = null, stepGrant = null)
     }
 
+    /** Loads a saved chat back into the conversation so the user can carry on from it. */
+    fun continueChat(item: LibraryItem) {
+        if (item.kind != ItemKind.CHAT || item.turns.isEmpty()) return
+        stop()
+        sessionId = item.id
+        sessionTurns = item.turns.size
+        current.value = current.value.copy(turns = item.turns.map { Turn(it.first, it.second) },
+            contextStart = 0, draft = "", error = null, stepGrant = null)
+    }
+
     fun clearRehearsals() {
         persist(current.value.profile.copy(rehearsals = emptyList()))
     }
@@ -648,7 +712,11 @@ class Conversation(
     internal fun attach(provider: Generator, tools: Boolean = false) {
         stop()
         generator = provider
-        (provider as? Sarvam)?.applyPreferences(current.value.preferences)
+        (provider as? Sarvam)?.let {
+            it.applyPreferences(current.value.preferences)
+            it.facts = book.facts()
+            it.actions = localActions
+        }
         current.value = current.value.copy(
             assisted = true,
             direct = true,
@@ -722,6 +790,7 @@ class Conversation(
                     toolActivity = null,
                     stepGrant = null,
                 )
+                noteTurns()
             } catch (failure: IOException) {
                 ensureActive()
                 val message = when (failure) {

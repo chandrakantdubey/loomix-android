@@ -57,6 +57,26 @@ class DeviceAccess(context: Context) {
 
     fun save(key: String) = seal(token, cleanKey(key))
 
+    internal val appContext: Context = context.applicationContext
+
+    /** Encrypted private files, such as the library. */
+    fun writeBlob(name: String, bytes: ByteArray) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, secret()) }
+        val target = File(directory, name)
+        val temporary = File(directory, "$name.new")
+        temporary.writeBytes(cipher.iv + cipher.doFinal(bytes))
+        check(temporary.renameTo(target))
+    }
+
+    fun readBlob(name: String): ByteArray? {
+        val source = File(directory, name)
+        if (source.length() <= 28) return null
+        val bytes = source.readBytes()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            .apply { init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, bytes, 0, 12)) }
+        return cipher.doFinal(bytes, 12, bytes.size - 12)
+    }
+
     fun open(): Sarvam {
         check(available())
         return Sarvam(unseal(token), DEFAULT_PERSONA).also { it.searchKey = searchKey() }
