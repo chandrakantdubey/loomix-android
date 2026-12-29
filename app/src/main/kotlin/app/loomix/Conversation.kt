@@ -321,7 +321,7 @@ class Conversation(
 
     fun configure(value: Preferences) {
         current.value = current.value.copy(preferences = value)
-        (generator as? Sarvam)?.language = value.language
+        (generator as? Sarvam)?.applyPreferences(value)
         scope.launch {
             runCatching { access?.settings?.save(value) }
                 .onFailure { voiceError("Couldn’t save settings on this phone.") }
@@ -408,7 +408,6 @@ class Conversation(
                     is ReplyPiece.Text -> output(piece.value)
                     is ReplyPiece.Working -> current.value = state.copy(toolActivity = piece.label)
                     is ReplyPiece.Result -> {
-                        if (card != null) throw ReplyFailure("Only one tool result is allowed.")
                         val edit = piece.card as? WorkspaceCard.StepEdit
                         if (edit != null && (grant != edit.grant || !ContextAssembler.grantIsLive(state, grant))) {
                             throw ReplyFailure("The selected step changed. Review it again.")
@@ -560,6 +559,38 @@ class Conversation(
         }
     }
 
+    /** Checks a Tavily key with one tiny search, then stores it encrypted on this phone. */
+    fun connectSearchKey(key: String, done: (String?) -> Unit) {
+        val device = access ?: return done("Keys can't be stored on this device.")
+        scope.launch {
+            val failure = withContext(Dispatchers.IO) {
+                runCatching {
+                    val clean = key.trim()
+                    require(clean.length in 8..190 && clean.none { it.isWhitespace() || it.code > 126 })
+                    InfoTools(Web(), { clean }, { "" }).search("test")
+                    device.saveSearchKey(clean)
+                }.exceptionOrNull()
+            }
+            ensureActive()
+            if (failure == null) {
+                (generator as? Sarvam)?.searchKey = device.searchKey()
+                done(null)
+            } else done(when {
+                failure is ReplyFailure && failure.detail.contains("401") -> "Tavily rejected that key."
+                failure is ReplyFailure && failure.detail.contains("403") -> "Tavily rejected that key."
+                failure is ReplyFailure -> failure.detail
+                failure is IllegalArgumentException -> "That doesn't look like a Tavily key."
+                failure is IOException -> "Can't reach Tavily. Check your connection."
+                else -> "Couldn't save the key on this phone."
+            })
+        }
+    }
+
+    fun removeSearchKey() {
+        access?.removeSearchKey()
+        (generator as? Sarvam)?.searchKey = null
+    }
+
     internal fun beginRehearsal(scenario: Scenario) = beginRehearsal(scenario.title, scenario.brief)
 
     internal fun beginRehearsal(title: String, brief: String) {
@@ -617,7 +648,7 @@ class Conversation(
     internal fun attach(provider: Generator, tools: Boolean = false) {
         stop()
         generator = provider
-        (provider as? Sarvam)?.language = current.value.preferences.language
+        (provider as? Sarvam)?.applyPreferences(current.value.preferences)
         current.value = current.value.copy(
             assisted = true,
             direct = true,

@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 
-internal enum class PanelType { Name, Workspace, Plan, Compare, Voice, Listen, Settings, Reply, SavedPlan, CreatePlan, Key, Custom, History }
+internal enum class PanelType { Name, Workspace, Plan, Compare, Voice, Listen, Settings, Reply, SavedPlan, CreatePlan, Key, Custom, History, SearchKey }
 
 @Composable
 internal fun ConversationPanel(
@@ -69,6 +69,28 @@ internal fun ConversationPanel(
                 Label("Voice needs your own Sarvam API key.", color = Soft)
                 Action("Add your Sarvam key", Modifier.fillMaxWidth(), primary = true) { open(PanelType.Key) }
             }
+        }
+        PanelType.SearchKey -> Panel("Add a web search key", close) {
+            val links = LocalUriHandler.current
+            var key by remember { mutableStateOf("") }
+            var busy by remember { mutableStateOf(false) }
+            var problem by remember { mutableStateOf<String?>(null) }
+            Label("Live web search uses Tavily, which has a free tier. Search questions are sent to Tavily.")
+            Label("Without a key, Loomix still answers from Wikipedia, news and weather, but not live web pages.", color = Soft)
+            Field(key, { key = it.take(190); problem = null }, "Paste your Tavily key", maxLines = 1, secret = true)
+            problem?.let { Label(it, color = Apricot) }
+            Action(if (busy) "Checking…" else "Save search key", Modifier.fillMaxWidth(), primary = true,
+                enabled = key.isNotBlank() && !busy) {
+                busy = true
+                conversation.connectSearchKey(key) { error ->
+                    busy = false
+                    if (error == null) { key = ""; close() } else problem = error
+                }
+            }
+            if (conversation.access?.hasSearchKey() == true) {
+                Action("Remove search key", Modifier.fillMaxWidth()) { conversation.removeSearchKey(); close() }
+            }
+            Action("Get a free Tavily key", Modifier.fillMaxWidth()) { links.openUri("https://app.tavily.com/home") }
         }
         PanelType.Custom -> Panel("Rehearse something specific", close) {
             var goal by remember { mutableStateOf("") }

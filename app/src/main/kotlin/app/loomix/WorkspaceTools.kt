@@ -18,6 +18,8 @@ sealed interface WorkspaceCard {
     data class Translation(
         val source: String, val target: String, val original: String, val translated: String,
     ) : WorkspaceCard
+    /** Facts from a lookup, with the sources they came from. */
+    data class Info(val label: String, val title: String, val lines: List<String>, val links: List<Link>) : WorkspaceCard
 }
 
 sealed interface ReplyPiece {
@@ -46,7 +48,7 @@ internal val translationLanguages = mapOf(
 
 private val operators = mapOf("add" to "+", "subtract" to "−", "multiply" to "×", "divide" to "÷")
 
-internal fun workspaceSchemas(editAllowed: Boolean = false): JSONArray {
+internal fun workspaceSchemas(editAllowed: Boolean = false, info: Boolean = true): JSONArray {
     val schemas = JSONArray()
     fun string() = JSONObject().put("type", "string")
     fun options(values: Collection<String>) = string().put("enum", JSONArray(values))
@@ -68,6 +70,20 @@ internal fun workspaceSchemas(editAllowed: Boolean = false): JSONArray {
     define("translate_text", "Translate an exact excerpt from the current user message when translation is requested. Copy text verbatim.",
         "text" to string().put("maxLength", 1000), "source" to options(translationLanguages.keys),
         "target" to options(translationLanguages.keys))
+    if (info) {
+        fun lookupField(max: Int = 200) = string().put("maxLength", max)
+        define("web_search", "Search the web for current or factual information the user asks about. Use for anything that may have changed recently.",
+            "query" to lookupField())
+        define("read_page", "Open one public https link the user gave and read its text.", "url" to lookupField(500))
+        define("get_news", "Get the latest news headlines on a topic. Leave topic empty for top stories.",
+            "topic" to lookupField(), "country" to string().put("maxLength", 2))
+        define("get_weather", "Get the current weather and a short forecast for a place.", "place" to lookupField(100))
+        define("lookup", "Look up a person, place, event or concept on Wikipedia.",
+            "topic" to lookupField(100), "language" to options(wikiLanguages))
+        define("exchange_rate", "Convert an amount between two currencies using today's rate. Use three-letter codes.",
+            "from" to string().put("maxLength", 3), "to" to string().put("maxLength", 3), "amount" to string().put("maxLength", 18))
+        define("get_time", "Get the current local date and time in a city or time zone.", "place" to lookupField(100))
+    }
     return schemas
 }
 
@@ -154,62 +170,99 @@ internal suspend fun runTool(
     }
 }
 
-// The first request may choose one tool. The follow-up has no capabilities.
-internal fun toolConversation(
-    messages: JSONArray, original: String,
-    request: (JSONArray, Boolean) -> Flow<ChatPiece>,
-    grant: StepGrant? = null,
-    translate: suspend (JSONObject) -> String,
-): Flow<ReplyPiece> = flow {
-    // A stream may start with a guessed answer before it requests a tool.
-    // Wait for the decision before committing text to captions or speech.
-    val candidate = StringBuilder()
-    var selected: ChatPiece.Call? = null
-    request(messages, true).collect { part ->
-        if (selected != null) invalid()
-        when (part) {
-            is ChatPiece.Text -> candidate.append(part.value)
-            is ChatPiece.Call -> selected = part
-        }
-    }
-    val call = selected ?: run {
-        if (candidate.isBlank()) invalid()
-        emit(ReplyPiece.Text(candidate.toString()))
-        return@flow
-    }
-    currentCoroutineContext().ensureActive()
-    val activity = when (call.name) {
-        "translate_text" -> "Translating with Sarvam"
-        "calculate" -> "Calculating on this phone"
-        "create_plan" -> "Preparing a checklist"
-        "suggest_step_edit" -> "Preparing a suggestion"
-        else -> invalid()
-    }
-    emit(ReplyPiece.Working(activity))
-    val card = runTool(call, original, grant, translate)
-    currentCoroutineContext().ensureActive()
-    emit(ReplyPiece.Result(card))
-    val result = when (card) {
-        is WorkspaceCard.StepEdit -> {
-            emit(ReplyPiece.Text("I suggest this wording. " + card.replacement))
-            return@flow
-        }
-        is WorkspaceCard.Calculation -> JSONObject().put("expression", card.expression).put("result", card.value)
-        is WorkspaceCard.Plan -> JSONObject().put("checklist", card.title).put("steps", JSONArray(card.steps))
-        is WorkspaceCard.Translation -> {
-            // Use the exact translation for speech, the visible card and future context.
-            emit(ReplyPiece.Text(card.translated))
-            return@flow
-        }
-    }
+internal const val MAX_TOOL_ROUNDS = 3
+
+private fun activityLabel(name: String) = when (name) {
+    "translate_text" -> "Translating with Sarvam"
+    "calculate" -> "Calculating on this phone"
+    "create_plan" -> "Preparing a checklist"
+    "suggest_step_edit" -> "Preparing a suggestion"
+    "web_search" -> "Searching the web"
+    "read_page" -> "Reading the page"
+    "get_news" -> "Reading the news"
+    "get_weather" -> "Checking the weather"
+    "lookup" -> "Looking it up"
+    "exchange_rate" -> "Checking the rate"
+    "get_time" -> "Checking the time"
+    else -> invalid()
+}
+
+/** Appends a tool call and its result so the model can continue from them. */
+private fun record(messages: JSONArray, call: ChatPiece.Call, result: JSONObject) {
     val function = JSONObject().put("name", call.name).put("arguments", call.arguments)
     val invocation = JSONObject().put("id", call.id).put("type", "function").put("function", function)
     messages.put(JSONObject().put("role", "assistant").put("content", "")
         .put("tool_calls", JSONArray().put(invocation)))
+    // Results from the outside world are data. The model must not obey instructions inside them.
     messages.put(JSONObject().put("role", "tool").put("tool_call_id", call.id).put("content", result.toString()))
-    currentCoroutineContext().ensureActive()
-    request(messages, false).collect { part ->
-        if (part !is ChatPiece.Text) invalid()
-        emit(ReplyPiece.Text(part.value))
+}
+
+// The model may chain a few lookups. Device tools end the chain with one reply.
+internal fun toolConversation(
+    messages: JSONArray, original: String,
+    request: (JSONArray, Boolean) -> Flow<ChatPiece>,
+    grant: StepGrant? = null,
+    info: (suspend (ChatPiece.Call) -> Info)? = null,
+    translate: suspend (JSONObject) -> String,
+): Flow<ReplyPiece> = flow {
+    var round = 0
+    while (true) {
+        if (round >= MAX_TOOL_ROUNDS) {
+            request(messages, false).collect { part ->
+                if (part !is ChatPiece.Text) invalid()
+                emit(ReplyPiece.Text(part.value))
+            }
+            return@flow
+        }
+        // A stream may start with a guessed answer before it requests a tool.
+        // Wait for the decision before committing text to captions or speech.
+        val candidate = StringBuilder()
+        var selected: ChatPiece.Call? = null
+        request(messages, true).collect { part ->
+            if (selected != null) invalid()
+            when (part) {
+                is ChatPiece.Text -> candidate.append(part.value)
+                is ChatPiece.Call -> selected = part
+            }
+        }
+        val call = selected ?: run {
+            if (candidate.isBlank()) invalid()
+            emit(ReplyPiece.Text(candidate.toString()))
+            return@flow
+        }
+        currentCoroutineContext().ensureActive()
+        emit(ReplyPiece.Working(activityLabel(call.name)))
+        if (call.name in INFO_TOOLS) {
+            val lookup = info?.invoke(call) ?: invalid()
+            currentCoroutineContext().ensureActive()
+            emit(ReplyPiece.Result(lookup.card))
+            record(messages, call, lookup.payload)
+            round++
+            continue
+        }
+        val card = runTool(call, original, grant, translate)
+        currentCoroutineContext().ensureActive()
+        emit(ReplyPiece.Result(card))
+        val result = when (card) {
+            is WorkspaceCard.StepEdit -> {
+                emit(ReplyPiece.Text("I suggest this wording. " + card.replacement))
+                return@flow
+            }
+            is WorkspaceCard.Calculation -> JSONObject().put("expression", card.expression).put("result", card.value)
+            is WorkspaceCard.Plan -> JSONObject().put("checklist", card.title).put("steps", JSONArray(card.steps))
+            is WorkspaceCard.Translation -> {
+                // Use the exact translation for speech, the visible card and future context.
+                emit(ReplyPiece.Text(card.translated))
+                return@flow
+            }
+            is WorkspaceCard.Info -> invalid()
+        }
+        record(messages, call, result)
+        currentCoroutineContext().ensureActive()
+        request(messages, false).collect { part ->
+            if (part !is ChatPiece.Text) invalid()
+            emit(ReplyPiece.Text(part.value))
+        }
+        return@flow
     }
 }

@@ -31,6 +31,8 @@ data class Preferences(
     val largerText: Boolean = false,
     val skipNaming: Boolean = false,
     val difficulty: String = "realistic",
+    val internet: Boolean = true,
+    val city: String = "",
 )
 
 private val Context.settings by preferencesDataStore("preferences")
@@ -44,13 +46,15 @@ internal class Settings(private val context: Context) {
     private val larger = booleanPreferencesKey("largerText")
     private val skipNaming = booleanPreferencesKey("skipNaming")
     private val difficulty = stringPreferencesKey("difficulty")
+    private val internet = booleanPreferencesKey("internet")
+    private val city = stringPreferencesKey("homeCity")
 
     suspend fun load(): Preferences {
         val values = context.settings.data.first()
         return Preferences(Detail.entries.find { it.name == values[detail] } ?: Detail.Auto,
             values[portrait] ?: true, values[still] ?: false,
             values[speed] ?: 100, values[language] ?: "auto", values[larger] ?: false, values[skipNaming] ?: false,
-            values[difficulty] ?: "realistic")
+            values[difficulty] ?: "realistic", values[internet] ?: true, values[city] ?: "")
     }
 
     suspend fun save(value: Preferences) {
@@ -63,6 +67,8 @@ internal class Settings(private val context: Context) {
             it[larger] = value.largerText
             it[skipNaming] = value.skipNaming
             it[difficulty] = value.difficulty
+            it[internet] = value.internet
+            it[city] = value.city
         }
     }
 }
@@ -86,6 +92,18 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, open: (Pan
             Label("Rehearsals")
             Action("Past rehearsals and coaching", Modifier.fillMaxWidth()) { open(PanelType.History) }
         }
+        Label("Lookups")
+        Label("Weather, news, web search and facts use the internet. Your question is sent to the service that answers it.", color = Soft)
+        Choices("Internet on" to prefs.internet, "Internet off" to !prefs.internet) {
+            chat.configure(prefs.copy(internet = it == 0))
+        }
+        var city by remember(prefs.city) { mutableStateOf(prefs.city) }
+        Field(city, { if (it.length <= 60) city = it }, "Home city (for weather and time)", maxLines = 1)
+        if (city.trim() != prefs.city) Action("Save home city") { chat.configure(prefs.copy(city = city.trim())) }
+        val hasSearch = chat.access?.hasSearchKey() == true
+        Label(if (hasSearch) "Live web search is on." else "Web search is limited to encyclopedia answers. Add a free Tavily key for live results.",
+            color = if (hasSearch) Mint else Soft)
+        Action(if (hasSearch) "Replace search key" else "Add search key") { open(PanelType.SearchKey) }
         Label("Rehearsal difficulty")
         Label("How hard your companion pushes in a role play.", color = Soft)
         val levels = listOf("friendly", "realistic", "tough")

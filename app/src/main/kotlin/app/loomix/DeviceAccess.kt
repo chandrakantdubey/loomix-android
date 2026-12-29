@@ -35,23 +35,38 @@ class DeviceAccess(context: Context) {
 
     fun available() = token.length() > 28
 
-    fun save(key: String) {
+    private fun cleanKey(key: String): String {
         val clean = key.trim()
         require(clean.length in 8..190 && clean.none { it.isWhitespace() || it.code > 126 })
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, secret()) }
-        val sealed = cipher.iv + cipher.doFinal(clean.toByteArray())
-        val temporary = File(directory, "sarvam.key.new")
-        temporary.writeBytes(sealed)
-        check(temporary.renameTo(token))
+        return clean
     }
+
+    private fun seal(target: File, value: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, secret()) }
+        val temporary = File(directory, target.name + ".new")
+        temporary.writeBytes(cipher.iv + cipher.doFinal(value.toByteArray()))
+        check(temporary.renameTo(target))
+    }
+
+    private fun unseal(source: File): String {
+        val bytes = source.readBytes()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            .apply { init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, bytes, 0, 12)) }
+        return cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString()
+    }
+
+    fun save(key: String) = seal(token, cleanKey(key))
 
     fun open(): Sarvam {
         check(available())
-        val bytes = token.readBytes()
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            .apply { init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, bytes, 0, 12)) }
-        return Sarvam(cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString(), DEFAULT_PERSONA)
+        return Sarvam(unseal(token), DEFAULT_PERSONA).also { it.searchKey = searchKey() }
     }
 
     fun remove() = !token.exists() || token.delete()
+
+    private val searchFile = File(directory, "search.key")
+    fun hasSearchKey() = searchFile.length() > 28
+    fun searchKey(): String? = if (hasSearchKey()) runCatching { unseal(searchFile) }.getOrNull() else null
+    fun saveSearchKey(key: String) = seal(searchFile, cleanKey(key))
+    fun removeSearchKey() = !searchFile.exists() || searchFile.delete()
 }

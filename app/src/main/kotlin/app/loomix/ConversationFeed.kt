@@ -125,6 +125,17 @@ private fun ToolOutput(card: WorkspaceCard, toggle: ((Int) -> Unit)?) {
                 Label(translationLanguages.getValue(card.target), color = Soft, size = 13)
                 Label(card.translated, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, size = 19, bold = true)
             }
+            is WorkspaceCard.Info -> {
+                val links = androidx.compose.ui.platform.LocalUriHandler.current
+                Label(card.label, color = Mint, size = 14)
+                Label(card.title, bold = true, size = 19)
+                card.lines.take(6).forEach { Label(it, color = Soft, size = 15) }
+                card.links.take(5).forEach { link ->
+                    Label("↗ ${link.title}", Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        .clickable(role = Role.Button, onClickLabel = "Open source") { links.openUri(link.url) }
+                        .padding(vertical = 10.dp), Mint, size = 14, lines = 1)
+                }
+            }
             is WorkspaceCard.Plan -> {
                 Label("Checklist  ·  ${card.completed.size} of ${card.steps.size}", color = Mint, size = 14)
                 Label(card.title, bold = true, size = 19)
