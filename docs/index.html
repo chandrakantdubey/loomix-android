@@ -7,7 +7,7 @@
 <meta name="description" content="Loomix is a voice-first AI companion for Android, built on Sarvam. Rehearse interviews, pitches and hard conversations out loud, in Hindi, English and more, and get spoken coaching.">
 <meta property="og:title" content="Loomix: rehearse out loud, in your language">
 <meta property="og:description" content="Speak, get an honest reply in the role you chose, then spoken coaching on what to fix. Built on Sarvam Saaras, 105B and Bulbul.">
-<meta property="og:image" content="https://chandrakantdubey.github.io/loomix-android/assets/session-hindi.jpg">
+<meta property="og:image" content="https://chandrakantdubey.github.io/loomix-android/assets/home.jpg">
 <meta name="theme-color" content="#000000">
 <style>
   :root { --cyan:#6cf6ff; --violet:#b592ff; --ink:#f2f6fc; --soft:#9fb0c4; --line:#16212b; --card:#07090c; }
@@ -87,18 +87,28 @@
     <h1>Rehearse out loud. <em>Walk in ready.</em></h1>
     <p class="lead">You know what to say in your head. Loomix lets you say it first. Practise an interview, a pitch or a hard conversation by voice, in your own language, then hear honest coaching on what to fix.</p>
     <div class="cta">
-      <a class="btn primary" href="https://github.com/chandrakantdubey/loomix-android/releases/download/v1.3.0/Loomix-1.3.0.apk">Download for Android</a>
+      <a class="btn primary" href="https://github.com/chandrakantdubey/loomix-android/releases/download/v1.4.0/Loomix-1.4.0.apk">Download for Android</a>
       <a class="btn" href="https://github.com/chandrakantdubey/loomix-android">View the code</a>
     </div>
     <p class="note">Free app. You bring your own Sarvam API key, so usage is billed to your own Sarvam account. Android 8.0 or newer.</p>
 
     <div class="phones">
-      <figure><img src="assets/home.jpg" alt="The Loomix home screen: the glowing companion portrait, four rehearsal buttons, a microphone and a message box" loading="lazy"><figcaption>Home</figcaption></figure>
-      <figure><img src="assets/session-hindi.jpg" alt="Loomix speaking a reply in Hindi, shown as a caption under the glowing companion portrait" loading="lazy"><figcaption>Hindi</figcaption></figure>
-      <figure><img src="assets/session-marathi.jpg" alt="A Hindi and English reply with the words symmetric and asymmetric encryption" loading="lazy"><figcaption>Hindi and English mixed</figcaption></figure>
-      <figure><img src="assets/session-mixed.jpg" alt="A Marathi reply explaining encryption, with English technical words kept as they are" loading="lazy"><figcaption>Marathi with English terms</figcaption></figure>
+      <figure><img src="assets/home.jpg" alt="The Loomix home screen: the glowing companion portrait, four rehearsal buttons, recent chats and a microphone" loading="lazy"><figcaption>Home</figcaption></figure>
+      <figure><img src="assets/coaching.jpg" alt="Spoken coaching after a mock interview rehearsal" loading="lazy"><figcaption>Coaching after a rehearsal</figcaption></figure>
+      <figure><img src="assets/weather.jpg" alt="A weather answer for Pune with a source link" loading="lazy"><figcaption>Ask anything current</figcaption></figure>
+      <figure><img src="assets/library-chats.jpg" alt="The Library showing recent chats grouped by day" loading="lazy"><figcaption>Your Library</figcaption></figure>
     </div>
   </header>
+
+  <section>
+    <h2>See it in use</h2>
+    <p class="sub">Real screens from the app: live answers with sources, things saved and set for you, and everything kept in one place.</p>
+    <div class="phones">
+      <figure><img src="assets/search.jpg" alt="A live web search answering who the current chairman of ISRO is, with source links" loading="lazy"><figcaption>Live web search</figcaption></figure>
+      <figure><img src="assets/reminder.jpg" alt="A reminder set for thirty minutes from now" loading="lazy"><figcaption>Reminders in your words</figcaption></figure>
+      <figure><img src="assets/library.jpg" alt="The Library showing a saved note and saved chats" loading="lazy"><figcaption>Saved notes and chats</figcaption></figure>
+    </div>
+  </section>
 
   <section id="how">
     <h2>Practise the conversation before it counts</h2>
@@ -122,6 +132,9 @@
       <tr><td>Chat</td><td><code>sarvam-105b-conversations</code></td><td>Plays the role, remembers the rehearsal and writes the coaching. Also runs calculations and checklists as tools.</td></tr>
       <tr><td>Text to speech</td><td><code>bulbul:v4-flash</code></td><td>Speaks every reply in a conversational voice for the language, in short pieces so playback starts fast.</td></tr>
       <tr><td>Translate</td><td><code>sarvam-translate:v1</code>, <code>mayura:v1</code></td><td>Formal translation in 22 languages and a casual, spoken style in 11.</td></tr>
+      <tr><td>Document AI</td><td><code>sarvam-vision-v1</code></td><td>Reads a CV, job description or any PDF or photo so a rehearsal can use it.</td></tr>
+      <tr><td>Transliteration</td><td><code>/transliterate</code></td><td>Writes text in another script without translating it, such as romanised Hindi in Devanagari.</td></tr>
+      <tr><td>Pronunciation Dictionary</td><td><code>dict_id</code> on Bulbul</td><td>Says your companion's name the way you want.</td></tr>
       <tr><td>Language ID</td><td><code>text-lid</code></td><td>Checks that a pasted API key works before saving it.</td></tr>
     </table>
   </section>
@@ -133,6 +146,8 @@
       <div class="card"><div class="num">ASK</div><h3>Current answers with sources</h3><p>Weather, news, Wikipedia, currency rates, world time and web search, each with a source link.</p></div>
       <div class="card"><div class="num">KEEP</div><h3>A library that is yours</h3><p>“Save this plan.” “Note that down.” “Remember my interview is Friday.” Search it, share it, continue a chat.</p></div>
       <div class="card"><div class="num">DO</div><h3>Reminders and actions</h3><p>Timers, reminders in your words, a prefilled calendar event, Maps and sharing, always after your tap.</p></div>
+      <div class="card"><div class="num">YOUR MATERIAL</div><h3>Rehearse from your own CV</h3><p>Add a PDF or a photo of a page. Sarvam Vision reads it and the rehearsal gets specific to you. Share text or a link from any app to summarise it.</p></div>
+      <div class="card"><div class="num">VOICES</div><h3>Choose how it sounds</h3><p>Hear conversational Bulbul voices in all eleven languages and pick one. Your companion's name is said right with the Pronunciation Dictionary.</p></div>
       <div class="card"><div class="num">TRANSLATE</div><h3>22 languages, formal or casual</h3><p>Sarvam-Translate for formal text, Mayura for the way people really talk.</p></div>
     </div>
   </section>

@@ -34,6 +34,14 @@ data class Preferences(
     val internet: Boolean = true,
     val city: String = "",
     val recentChats: Boolean = true,
+    /** Chosen voice for each language, as JSON. */
+    val voices: String = "",
+    /** The pronunciation dictionary for the companion's name, and what it was made from. */
+    val dictId: String = "",
+    val dictHash: String = "",
+    val welcomed: Boolean = false,
+    /** True once the saved settings have been read, so first-run screens do not flash. */
+    val loaded: Boolean = false,
 )
 
 private val Context.settings by preferencesDataStore("preferences")
@@ -50,13 +58,18 @@ internal class Settings(private val context: Context) {
     private val internet = booleanPreferencesKey("internet")
     private val city = stringPreferencesKey("homeCity")
     private val recentChats = booleanPreferencesKey("recentChats")
+    private val voices = stringPreferencesKey("voices")
+    private val dictId = stringPreferencesKey("dictId")
+    private val dictHash = stringPreferencesKey("dictHash")
+    private val welcomed = booleanPreferencesKey("welcomed")
 
     suspend fun load(): Preferences {
         val values = context.settings.data.first()
         return Preferences(Detail.entries.find { it.name == values[detail] } ?: Detail.Auto,
             values[portrait] ?: true, values[still] ?: false,
             values[speed] ?: 100, values[language] ?: "auto", values[larger] ?: false, values[skipNaming] ?: false,
-            values[difficulty] ?: "realistic", values[internet] ?: true, values[city] ?: "", values[recentChats] ?: true)
+            values[difficulty] ?: "realistic", values[internet] ?: true, values[city] ?: "", values[recentChats] ?: true,
+            values[voices] ?: "", values[dictId] ?: "", values[dictHash] ?: "", values[welcomed] ?: false, loaded = true)
     }
 
     suspend fun save(value: Preferences) {
@@ -72,6 +85,10 @@ internal class Settings(private val context: Context) {
             it[internet] = value.internet
             it[city] = value.city
             it[recentChats] = value.recentChats
+            it[voices] = value.voices
+            it[dictId] = value.dictId
+            it[dictHash] = value.dictHash
+            it[welcomed] = value.welcomed
         }
     }
 }
@@ -107,6 +124,7 @@ internal fun PreferencesPanel(chat: Conversation, prefs: Preferences, open: (Pan
         Label(if (hasSearch) "Live web search is on." else "Web search is limited to encyclopedia answers. Add a free Tavily key for live results.",
             color = if (hasSearch) Mint else Soft)
         Action(if (hasSearch) "Replace search key" else "Add search key") { open(PanelType.SearchKey) }
+        if (chat.access?.available() == true) VoicePicker(chat, prefs)
         Label("Rehearsal difficulty")
         Label("How hard your companion pushes in a role play.", color = Soft)
         val levels = listOf("friendly", "realistic", "tough")
@@ -197,4 +215,25 @@ internal fun DailyReminderPanel() {
         }
     }
     error?.let { Label(it, color = Apricot) }
+}
+
+/** Hear and choose the voice Bulbul uses for each language. */
+@Composable
+private fun VoicePicker(chat: Conversation, prefs: Preferences) {
+    var language by remember { mutableStateOf(Tongue.of(prefs.language) ?: Tongue.English) }
+    val saved = parseVoices(prefs.voices)
+    val chosen = saved[language.code] ?: language.speaker
+    Label("Voice")
+    Label("Choose a language, hear each voice, then pick one.", color = Soft)
+    Choices(*Tongue.entries.map { it.label to (it == language) }.toTypedArray()) { language = Tongue.entries[it] }
+    voiceOptions[language.code].orEmpty().forEach { voice ->
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Label(voiceLabel(voice), Modifier.weight(1f), if (voice == chosen) Mint else Bright, size = 16)
+            Action("Hear") { chat.previewVoice(language.code, voice) }
+            Action(if (voice == chosen) "Using" else "Use", primary = voice == chosen, enabled = voice != chosen) {
+                chat.configure(prefs.copy(voices = voicesJson(saved + (language.code to voice))))
+            }
+        }
+    }
 }

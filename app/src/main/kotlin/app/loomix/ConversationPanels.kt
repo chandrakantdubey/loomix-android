@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 
-internal enum class PanelType { Name, Workspace, Plan, Compare, Voice, Listen, Settings, Reply, SavedPlan, CreatePlan, Key, Custom, History, SearchKey, Library }
+internal enum class PanelType { Name, Workspace, Plan, Compare, Voice, Listen, Settings, Reply, SavedPlan, CreatePlan, Key, Custom, History, SearchKey, Library, Welcome }
 
 @Composable
 internal fun ConversationPanel(
@@ -71,6 +71,18 @@ internal fun ConversationPanel(
             }
         }
         PanelType.Library -> LibraryPanel(conversation, open, close)
+        PanelType.Welcome -> {
+            val done = { conversation.configure(state.preferences.copy(welcomed = true)) }
+            Panel("Welcome to Loomix", { done(); close() }) {
+                Label("A voice companion for rehearsing what matters and getting small things done.")
+                Label("1. Add your own Sarvam key. It stays encrypted on this phone, and usage is billed to your Sarvam account.", color = Soft)
+                Label("2. Name your companion and tap the microphone, or pick a rehearsal such as Interview.", color = Soft)
+                Label("3. Ask about the weather, news or anything current, and say \"save this\" to keep it in your Library.", color = Soft)
+                if (conversation.access?.available() != true) {
+                    Action("Add my Sarvam key", Modifier.fillMaxWidth(), primary = true) { done(); open(PanelType.Key) }
+                } else Action("Get started", Modifier.fillMaxWidth(), primary = true) { done(); close() }
+            }
+        }
         PanelType.SearchKey -> Panel("Add a web search key", close) {
             val links = LocalUriHandler.current
             var key by remember { mutableStateOf("") }

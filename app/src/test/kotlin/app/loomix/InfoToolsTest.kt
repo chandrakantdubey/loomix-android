@@ -255,3 +255,55 @@ class TranslationStyleTest {
         assertEquals(2, api.keyterms.size)
     }
 }
+
+class CalcAndUnitsTest {
+    private fun calc(text: String) = Calc.show(Calc.evaluate(text))
+
+    @Test fun evaluatesSeveralStepsWithPrecedenceAndBrackets() {
+        assertEquals("14", calc("2 + 3 * 4"))
+        assertEquals("20", calc("(2 + 3) * 4"))
+        assertEquals("1024", calc("2 ^ 10"))
+        assertEquals("0.125", calc("2 ^ -3"))
+        assertEquals("-7", calc("-(3 + 4)"))
+        assertEquals("1000", calc("1,000"))
+        assertEquals("15", calc("30 × 50%"))
+        assertEquals("3.3333333333333", calc("10 ÷ 3").take(15))
+        assertEquals("12", calc("sqrt(144)"))
+        assertEquals("0.3", calc("0.1 + 0.2"))
+        assertEquals("93500", calc("1000 * 93.5"))
+    }
+
+    @Test fun refusesBadOrDangerousInput() {
+        for (bad in listOf("", "2 +", "(2 + 3", "abc", "1/0", "sqrt(-4)", "2 ^ 0.5", "9 ^ 999", "2 ** 3 )", "1 + (" .repeat(60))) {
+            assertTrue("[$bad]", runCatching { calc(bad) }.isFailure)
+        }
+        assertTrue(runCatching { calc("1+".repeat(150) + "1") }.isFailure)
+    }
+
+    @Test fun convertsCommonUnitsAndTemperature() {
+        assertEquals("1.6093", Units.format(Units.convert(1.0, "mile", "km")).take(6))
+        assertEquals("2.2046", Units.format(Units.convert(1.0, "kg", "lb")).take(6))
+        assertEquals("212", Units.format(Units.convert(100.0, "C", "F")))
+        assertEquals("-40", Units.format(Units.convert(-40.0, "F", "C")))
+        assertEquals("273.15", Units.format(Units.convert(0.0, "celsius", "kelvin")))
+        assertEquals("120", Units.format(Units.convert(2.0, "hours", "min")))
+        assertTrue(runCatching { Units.convert(1.0, "kg", "km") }.isFailure)
+        assertTrue(runCatching { Units.convert(1.0, "furlong", "km") }.isFailure)
+    }
+
+    @Test fun deviceToolsRunWithoutTheInternet() = runBlocking {
+        val api = Sarvam("test-key-123", DEFAULT_PERSONA)
+        api.internet = false
+        val sum = api.lookup(ChatPiece.Call("c", "evaluate", """{"expression":"(2+3)*4"}"""))
+        assertEquals("20", sum.card.title)
+        val miles = api.lookup(ChatPiece.Call("c", "convert_units", """{"value":"5","from":"km","to":"mi"}"""))
+        assertTrue(miles.card.title.startsWith("5 km = 3.1068"))
+        assertTrue(runCatching { api.lookup(ChatPiece.Call("c", "evaluate", """{"expression":"1/0"}""")) }.isFailure)
+    }
+
+    @Test fun deviceToolsAppearInTheSchemaEvenWhenTheInternetIsOff() {
+        val schemas = workspaceSchemas(info = false).toString()
+        for (name in listOf("evaluate", "convert_units", "transliterate", "save_note")) assertTrue(name, schemas.contains(name))
+        assertFalse(schemas.contains("web_search"))
+    }
+}

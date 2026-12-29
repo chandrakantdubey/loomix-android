@@ -444,7 +444,7 @@ class VoiceSession internal constructor(
     ) {
         currentCoroutineContext().ensureActive()
         status.value = VoiceState(VoicePhase.Preparing, caption = part, playbackOnly = status.value.playbackOnly)
-        val spoken = state.profile.spokenText(part)
+        val spoken = if ((chat.generator as? Sarvam)?.dictId?.isNotBlank() == true) part else state.profile.spokenText(part)
         val lang = when {
             state.preferences.language != "auto" -> state.preferences.language
             else -> Tongue.fromText(spoken, speech.detectedLanguage()).code

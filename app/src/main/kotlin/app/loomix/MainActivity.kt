@@ -23,14 +23,18 @@ class CompanionModel(app: Application) : AndroidViewModel(app) {
 }
 
 internal const val FRESH_AFTER_MS = 2 * 60 * 1000L
+private const val ACTION_TALK = "app.loomix.TALK"
+private const val ACTION_INTERVIEW = "app.loomix.INTERVIEW"
 
 class MainActivity : ComponentActivity() {
     private val model: CompanionModel by viewModels()
     private val reminder = mutableStateOf<StepTarget?>(null)
+    private val shortcut = mutableStateOf<String?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handle(intent)
         if (hasWindowFocus()) openReminder()
     }
 
@@ -71,6 +75,34 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-        setContent { ConversationScreen(model.conversation, reminder.value) { reminder.value = null } }
+        registerShortcuts()
+        handle(intent)
+        setContent {
+            ConversationScreen(model.conversation, reminder.value, shortcut.value, { shortcut.value = null }) { reminder.value = null }
+        }
+    }
+
+    /** Long-pressing the icon offers Talk and Interview. */
+    private fun registerShortcuts() {
+        runCatching {
+            val manager = getSystemService(android.content.pm.ShortcutManager::class.java)
+            fun shortcut(id: String, label: String, action: String) = android.content.pm.ShortcutInfo.Builder(this, id)
+                .setShortLabel(label)
+                .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher))
+                .setIntent(Intent(this, MainActivity::class.java).setAction(action)).build()
+            manager.dynamicShortcuts = listOf(shortcut("talk", "Talk", ACTION_TALK), shortcut("interview", "Interview", ACTION_INTERVIEW))
+        }
+    }
+
+    private fun handle(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_TALK -> shortcut.value = "talk"
+            ACTION_INTERVIEW -> shortcut.value = "interview"
+            Intent.ACTION_SEND -> if (intent.type == "text/plain") {
+                intent.getStringExtra(Intent.EXTRA_TEXT)?.let(model.conversation::receiveShared)
+            }
+        }
+        // Handle each launch intent once.
+        intent?.action = null
     }
 }

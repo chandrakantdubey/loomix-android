@@ -37,6 +37,13 @@ Weather, news, facts, currency and time need no key. For live web search, add a 
 
 Say "save this plan", "note that down", "save our chat" or "remember that…" and the item appears in the **Library** (the menu icon next to Settings). Recent chats are kept automatically, last 30, and can be switched off. Open any item to read it, share it, continue a chat or delete it. Coming back after more than two minutes shows the home screen again, and your last chat waits under "Pick up where you left off".
 
+## Documents, voices and shortcuts
+
+- **Add a document** (home screen, next to the rehearsal buttons) reads a PDF or photo with Sarvam Vision. The text is used in the current chat only. **New chat** or **Remove** drops it.
+- **Settings → Voice** lists conversational Bulbul voices for each of the 11 languages with a **Hear** button. When you give your companion a spoken form of its name, Loomix keeps a Sarvam Pronunciation Dictionary up to date for it.
+- Long-press the app icon for **Talk** and **Interview**. Share text or a link from any app and choose Loomix to summarise it.
+- First launch shows a short welcome. Say "convert 5 miles to km", "what is 15 percent of 2400 plus 120" or "write this in Devanagari" for on-phone maths and Sarvam transliteration.
+
 ## Voice
 
 The phone detects speech locally and sends each finished utterance (up to 25 seconds) to Saaras. The reply streams from 105B and is spoken in short segments through Bulbul. Speak over playback or tap **Tap to interrupt**. Voice ends when you leave Loomix. In Settings, **Language** picks Auto or one of 11 languages, and **Voice speed** adjusts pace.

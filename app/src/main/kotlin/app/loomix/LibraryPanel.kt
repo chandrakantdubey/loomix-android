@@ -45,6 +45,27 @@ internal fun shareText(context: Context, text: String, title: String = "Share") 
     context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
+/** Reads a picked file, refusing anything over the size Sarvam accepts. */
+internal fun readPicked(context: Context, uri: Uri): Triple<String, String, ByteArray>? {
+    val resolver = context.contentResolver
+    val name = resolver.query(uri, null, null, null, null)?.use { cursor ->
+        val column = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+        if (cursor.moveToFirst() && column >= 0) cursor.getString(column) else null
+    } ?: "document"
+    val mime = resolver.getType(uri) ?: "application/octet-stream"
+    val out = java.io.ByteArrayOutputStream()
+    resolver.openInputStream(uri)?.use { input ->
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            out.write(buffer, 0, count)
+            if (out.size() > DocumentAi.MAX_BYTES) return Triple(name, mime, ByteArray(DocumentAi.MAX_BYTES + 1))
+        }
+    } ?: return null
+    return Triple(name, mime, out.toByteArray())
+}
+
 /** Runs a button from a card. The user's tap on the button is the confirmation. */
 internal fun performCardAction(context: Context, chat: Conversation, action: CardAction, open: (PanelType) -> Unit) {
     try {

@@ -212,6 +212,9 @@ private fun activityLabel(name: String) = when (name) {
     "lookup" -> "Looking it up"
     "exchange_rate" -> "Checking the rate"
     "get_time" -> "Checking the time"
+    "evaluate" -> "Calculating on this phone"
+    "convert_units" -> "Converting"
+    "transliterate" -> "Writing it in another script"
     "save_note", "save_plan", "save_chat" -> "Saving to your library"
     "remember" -> "Remembering that"
     "search_library" -> "Searching your library"
@@ -266,7 +269,7 @@ internal fun toolConversation(
         }
         currentCoroutineContext().ensureActive()
         emit(ReplyPiece.Working(activityLabel(call.name)))
-        if (call.name in INFO_TOOLS || call.name in LOCAL_TOOLS) {
+        if (call.name in INFO_TOOLS || call.name in LOCAL_TOOLS || call.name in DEVICE_TOOLS) {
             val runner = info ?: invalid()
             if (call.name == "remember" && webUsed) {
                 // A web page must not be able to plant a lasting fact about the user.

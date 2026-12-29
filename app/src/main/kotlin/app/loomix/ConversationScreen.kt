@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget?, consumed: () -> Unit) {
+internal fun ConversationScreen(
+    conversation: Conversation, incoming: StepTarget?, shortcut: String?, shortcutDone: () -> Unit, consumed: () -> Unit,
+) {
     val state by conversation.state.collectAsStateWithLifecycle()
     val voice by conversation.voice.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -58,8 +61,34 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
         else conversation.voiceError("Microphone unavailable. You can still type.")
     }
     var reminder by remember { mutableStateOf<StepTarget?>(null) }
+    val reading = rememberCoroutineScope()
+    val pickDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) reading.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val picked = runCatching { readPicked(context, uri) }.getOrNull()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                if (picked == null) conversation.voiceError("I couldn't open that file.")
+                else conversation.addDocument(picked.first, picked.second, picked.third)
+            }
+        }
+    }
     var panel by remember { mutableStateOf<PanelType?>(null) }
     var expanded by remember { mutableStateOf(false) }
+    // First run: show a short welcome once, unless the user already has a key.
+    LaunchedEffect(state.preferences.loaded, state.preferences.welcomed) {
+        if (state.preferences.loaded && !state.preferences.welcomed && panel == null) {
+            if (conversation.access?.available() == true) conversation.configure(state.preferences.copy(welcomed = true))
+            else panel = PanelType.Welcome
+        }
+    }
+    // App shortcuts: wait for the connection, then start talking or a rehearsal.
+    LaunchedEffect(shortcut, state.direct) {
+        if (shortcut == null) return@LaunchedEffect
+        if (state.direct) {
+            if (shortcut == "interview") conversation.beginRehearsal(Scenario.Interview)
+            panel = PanelType.Voice
+            shortcutDone()
+        } else if (conversation.access?.available() != true) shortcutDone()
+    }
     val focus = LocalFocusManager.current
     LaunchedEffect(state.topic.id) { expanded = false }
     LaunchedEffect(voice.canInterrupt) { if (voice.canInterrupt) expanded = false }
@@ -175,7 +204,9 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                                                     newChat = { expanded = false; conversation.clearTurns() })
                                             }
                                         }
-                                        !compact || resumePlan(state) != null -> Greeting(state, conversation, ::open)
+                                        !compact || resumePlan(state) != null -> Greeting(state, conversation, ::open) {
+                                            pickDocument.launch(arrayOf("application/pdf", "image/*"))
+                                        }
                                     }
                                 }
                                 state.error?.let {
@@ -213,6 +244,12 @@ internal fun ConversationScreen(conversation: Conversation, incoming: StepTarget
                                         }
                                     }
                                     CompanionActions(conversation.access?.available() == true, compact || engaged, ::open)
+                                }
+                                state.document?.let { name ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Label("Using your document · $name", Modifier.weight(1f), Mint, size = 14, lines = 1)
+                                        Action("Remove", onClick = conversation::removeDocument)
+                                    }
                                 }
                                 state.stepGrant?.takeIf { it.confirmed }?.let { grant ->
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -300,7 +337,7 @@ private fun CompanionActions(voiceAvailable: Boolean, compact: Boolean, open: (P
 }
 
 @Composable
-private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelType) -> Unit) {
+private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelType) -> Unit, pickDocument: () -> Unit) {
     val offerName = state.name.isBlank() && !state.preferences.skipNaming
     val resume = resumePlan(state)
     Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -315,7 +352,7 @@ private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelT
                 Label("I’m your AI companion.", color = Soft, size = 16, center = true)
                 Label("What will you call me?", size = 24, bold = true, center = true)
                 Rename("Choose a name") { open(PanelType.Name) }
-                if (state.direct) RehearsalChips(state, chat, open)
+                if (state.direct) RehearsalChips(state, chat, open, pickDocument)
             }
         } else {
             if (state.name.isNotBlank()) {
@@ -327,7 +364,7 @@ private fun Greeting(state: ConversationState, chat: Conversation, open: (PanelT
             if (state.direct) {
                 Label("Tap the microphone and just talk, or rehearse something.", Modifier.padding(top = 4.dp),
                     Soft, size = 15, center = true)
-                RehearsalChips(state, chat, open)
+                RehearsalChips(state, chat, open, pickDocument)
                 RecentChats(chat)
             } else {
                 Label("Add your Sarvam key to talk.", Modifier.padding(top = 4.dp), Soft, size = 15, center = true)
@@ -350,7 +387,7 @@ private fun RecentChats(chat: Conversation) {
 }
 
 @Composable
-private fun RehearsalChips(state: ConversationState, chat: Conversation, open: (PanelType) -> Unit) {
+private fun RehearsalChips(state: ConversationState, chat: Conversation, open: (PanelType) -> Unit, pickDocument: () -> Unit) {
     val last = state.profile.rehearsals.firstOrNull()
     Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -365,6 +402,8 @@ private fun RehearsalChips(state: ConversationState, chat: Conversation, open: (
             }
         }
         Action("Your own") { open(PanelType.Custom) }
+        if (state.document == null) Action("Add a document") { pickDocument() }
+        else Action("📄 ${clip(state.document, 18)} ✕") { chat.removeDocument() }
         if (state.profile.rehearsals.isNotEmpty()) Action("History") { open(PanelType.History) }
     }
 }

@@ -80,11 +80,16 @@ class SarvamSpeech(private val api: Sarvam) : Speech {
 
     override fun detectedLanguage() = api.lastLanguage
 
-    override suspend fun synthesize(text: String, language: String, speed: Double): ByteArray {
+    override suspend fun synthesize(text: String, language: String, speed: Double): ByteArray =
+        synthesize(text, language, speed, null)
+
+    /** [speaker] overrides the saved voice, which is how a preview plays a voice before it is chosen. */
+    suspend fun synthesize(text: String, language: String, speed: Double, speaker: String?): ByteArray {
         val json = JSONObject().put("text", text).put("language_code", language)
-            .put("model", "bulbul:v4-flash").put("speaker", (Tongue.of(language) ?: Tongue.English).speaker)
+            .put("model", "bulbul:v4-flash").put("speaker", speaker ?: api.voices[language] ?: (Tongue.of(language) ?: Tongue.English).speaker)
             .put("speech_sample_rate", 16000).put("output_audio_codec", "linear16")
             .put("pace", speed)
+        if (api.dictId.isNotBlank()) json.put("dict_id", api.dictId)
         val audio = api.post("text-to-speech", json.jsonBody()).optJSONArray("audios")
             ?.optString(0)?.takeIf { it.isNotBlank() } ?: throw ReplyFailure("No audio returned.")
         return Base64.getDecoder().decode(audio)

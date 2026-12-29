@@ -31,14 +31,14 @@ internal fun ConversationFeed(
     val live = state.pending || voice.playbackOnly || voice.canInterrupt || state.toolActivity != null
     val thread = history && !live && last != null
     Column(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
-        if (last != null && !live && (state.turns.size > 1 || voice.active || history)) {
+        if (last != null && !live) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label(if (thread) "Conversation" else state.name.ifBlank { "Companion" },
                     Modifier.weight(1f), Mint, size = 15, bold = true, lines = 1)
                 if (!voice.active) Label("New chat", Modifier.clip(CircleShape)
                     .clickable(role = Role.Button, onClick = newChat)
                     .padding(horizontal = 12.dp, vertical = 13.dp), Mint, size = 15)
-                Label(if (thread) "Latest" else "History", Modifier.clip(CircleShape)
+                if (state.turns.size > 1 || voice.active || history) Label(if (thread) "Latest" else "History", Modifier.clip(CircleShape)
                     .clickable(role = Role.Button, onClick = toggle)
                     .padding(horizontal = 12.dp, vertical = 13.dp), Soft, size = 15)
             }

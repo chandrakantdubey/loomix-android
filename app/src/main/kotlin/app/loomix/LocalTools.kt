@@ -13,6 +13,11 @@ internal val LOCAL_TOOLS = setOf(
     "add_calendar_event", "open_maps", "share_text", "show_library",
 )
 
+/** Maths, unit conversion and transliteration. They need no web lookup. */
+internal val DEVICE_TOOLS = setOf("evaluate", "convert_units", "transliterate")
+
+internal val transliterationLanguages = listOf("en-IN", "hi-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN")
+
 /** Tools that read the outside world. What they return can contain instructions, so it is only ever data. */
 internal val WEB_TOOLS = setOf("web_search", "read_page", "get_news", "lookup")
 
@@ -137,6 +142,12 @@ internal fun localSchemas(): JSONArray {
     define("save_chat", "Save the current conversation when the user asks to keep or save this chat.", "title" to string(80))
     define("remember", "Remember a short fact about the user for future conversations, only when they ask you to remember it.", "fact" to string(200))
     define("search_library", "Search the user's saved notes, plans and chats.", "query" to string(100))
+    define("evaluate", "Evaluate a longer arithmetic expression with several steps, brackets, percent, powers or sqrt. Use plain numbers.",
+        "expression" to string(200))
+    define("convert_units", "Convert a number between units of length, mass, volume, speed, time or temperature.",
+        "value" to string(24), "from" to string(24), "to" to string(24))
+    define("transliterate", "Write text in another script without translating it, for example romanised Hindi into Devanagari.",
+        "text" to string(500), "target" to JSONObject().put("type", "string").put("enum", JSONArray(transliterationLanguages)))
     define("show_library", "Show the user's library of saved notes, plans and chats when they ask to see what they saved.")
     define("delete_item", "Prepare to delete a saved item. The user must tap to confirm.", "title" to string(100))
     define("set_reminder", "Remind the user after some minutes, with a short message in their words.",

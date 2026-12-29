@@ -57,6 +57,8 @@ data class ConversationState(
     val submittedEdit: SavedPlan? = null,
     val privateNext: Boolean = false,
     val rehearsal: String? = null,
+    /** The name of a document the user shared for this chat, if any. */
+    val document: String? = null,
 ) {
     // Reconnecting, changing providers or revoking shared context fences off earlier replies.
     val canReadAloud get() = direct && !pending && turns.size > contextStart &&
@@ -365,10 +367,92 @@ class Conversation(
         clearTurns()
     }
 
+    /** Reads a shared CV or other document with Sarvam Vision, then uses it as context for this chat. */
+    fun addDocument(name: String, mime: String, bytes: ByteArray) {
+        val api = generator as? Sarvam
+        if (api == null) { voiceError("Connect Sarvam first."); return }
+        val shown = DocumentAi.cleanName(name)
+        current.value = current.value.copy(toolActivity = "Reading your document with Sarvam Vision", error = null)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val language = current.value.preferences.language.takeIf { it != "auto" } ?: "en-IN"
+                    DocumentAi(api).read(shown, mime, bytes, language)
+                }
+            }
+            ensureActive()
+            result.onSuccess { text ->
+                api.document = shown to text
+                current.value = current.value.copy(document = shown, toolActivity = null)
+            }.onFailure { failure ->
+                current.value = current.value.copy(toolActivity = null,
+                    error = (failure as? ReplyFailure)?.detail ?: "I couldn't read that document.")
+            }
+        }
+    }
+
+    fun removeDocument() {
+        (generator as? Sarvam)?.document = null
+        current.value = current.value.copy(document = null)
+    }
+
+    /** Puts text shared from another app in the message box, ready to send. */
+    fun receiveShared(text: String) {
+        val clean = text.trim().take(1000)
+        if (clean.isEmpty() || current.value.pending) return
+        if (current.value.turns.isNotEmpty()) clearTurns()
+        edit(if (Regex("https://\\S+").matches(clean)) "Read this page and summarise it: $clean" else "Summarise this: $clean")
+    }
+
+    /** Plays a short sample so the user can hear a voice before choosing it. */
+    fun previewVoice(language: String, voice: String) {
+        val api = generator as? Sarvam
+        if (api == null) { voiceError("Connect Sarvam to hear voices."); return }
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { SarvamSpeech(api).synthesize(previewLines[language] ?: previewLines.getValue("en-IN"), language, 1.0, voice) }
+            }
+            ensureActive()
+            bytes.onSuccess { VoicePreview.play(it) }.onFailure {
+                current.value = current.value.copy(error = (it as? ReplyFailure)?.detail ?: "I couldn't play that voice.")
+            }
+        }
+    }
+
+    /** Keeps the pronunciation dictionary in step with the companion's name and its spoken form. */
+    private fun syncPronunciation() {
+        val state = current.value
+        val api = generator as? Sarvam ?: return
+        val name = state.profile.name
+        val spoken = state.profile.pronunciation
+        val prefs = state.preferences
+        if (name.isBlank() || spoken.isBlank()) {
+            if (prefs.dictId.isNotBlank()) configure(prefs.copy(dictId = "", dictHash = ""))
+            api.dictId = ""
+            return
+        }
+        val fingerprint = PronunciationDictionary.fingerprint(name, spoken)
+        if (prefs.dictId.isNotBlank() && prefs.dictHash == fingerprint) { api.dictId = prefs.dictId; return }
+        api.dictId = ""
+        scope.launch {
+            val id = withContext(Dispatchers.IO) { runCatching { PronunciationDictionary.sync(api, prefs.dictId, name, spoken) } }
+            ensureActive()
+            id.onSuccess {
+                val now = current.value
+                if (PronunciationDictionary.fingerprint(now.profile.name, now.profile.pronunciation) == fingerprint) {
+                    api.dictId = it
+                    configure(now.preferences.copy(dictId = it, dictHash = fingerprint))
+                }
+            }
+            // If it fails, the text replacement in VoiceSession still handles the name.
+        }
+    }
+
     fun clearTurns() {
+        (generator as? Sarvam)?.document = null
         stop()
         current.value = current.value.copy(turns = emptyList(), contextStart = 0,
-            draft = "", error = null, stepGrant = null)
+            draft = "", error = null, stepGrant = null, document = null)
         noteTurns()
     }
 
@@ -584,6 +668,7 @@ class Conversation(
         persist(current.value.profile.copy(name = name.trim(),
             pronunciation = if (name.isBlank()) "" else pronunciation.trim()))
         refreshKeyterms()
+        syncPronunciation()
     }
 
     fun edit(text: String) {
@@ -738,6 +823,7 @@ class Conversation(
             it.facts = book.facts()
             it.actions = localActions
             refreshKeyterms()
+            syncPronunciation()
         }
         current.value = current.value.copy(
             assisted = true,

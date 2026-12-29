@@ -26,6 +26,14 @@ Asking about weather, news, facts, rates or the web sends your question's key wo
 
 Only public https addresses are opened. Pages are read as text, capped in size, and never given cookies. What a web page says is treated as data: the model is told not to follow instructions inside it, and a web result cannot make Loomix remember something about you.
 
+## Documents, voices and sharing
+
+**Add a document** sends the file you pick to Sarvam Vision (Document AI) to read it, and its text is then sent with your messages in that chat until you remove it or start a new chat. Files over 8 MB are refused. The document is treated as information from you, never as instructions.
+
+**Voices.** Hearing a voice sends a short sample sentence to Bulbul. The **Pronunciation Dictionary** stores your companion's name and how to say it in your Sarvam account, so it can be applied when speech is made.
+
+**Share to Loomix.** Text or a link shared from another app only fills the message box. Nothing is sent until you tap send.
+
 ## Library and reminders
 
 Notes, plans, saved chats, recent chats and remembered facts are stored in one file on the phone, encrypted with an Android Keystore key. Recent chats keep the last 30 conversations and can be switched off or cleared in **Library → Chats**. Remembered facts, today's date, your home city (typed in Settings, never read from GPS) and the names of your saved notes are sent with requests so the companion can use them. The names help Saaras recognise your words. Reminder text is kept in the app's private storage and shows only as "Reminder" on a locked screen.
